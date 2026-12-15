@@ -204,6 +204,9 @@ public class frmLobby extends JFrame {
         JLabel lbBackground = new JLabel(ImagesSourcers.loadIcon("/lobby/fondo.jpeg"));
         content.add(lbBackground, new AbsoluteConstraints(0, 0, WINDOW_WIDTH, WINDOW_HEIGHT));
 
+        content.setComponentZOrder(lbTable, content.getComponentCount() - 2);
+        content.setComponentZOrder(lbLobby, content.getComponentCount() - 3);
+
         setContentPane(content);
         pack();
     }

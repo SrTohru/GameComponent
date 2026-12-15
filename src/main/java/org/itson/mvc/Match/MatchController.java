@@ -221,7 +221,7 @@ public class MatchController {
 
         if (shown != null) {
             PlayerProfile profile = model.getProfile(shown);
-            hand.setPlayerName(finished ? "Partida terminada" : "Turno de " + shown.getName());
+            hand.setPlayerName(finished ? "Partida terminada" : shown.getName());
             hand.setAvatarPath(profile == null ? null : profile.getAvatarResourcePath());
             hand.setTiles(finished ? Collections.emptyList() : shown.getTiles());
             hand.setInputEnabled(!finished);
