@@ -1,18 +1,19 @@
 package org.itson.mvc.Pool;
 
-import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseListener;
 import java.awt.image.BufferedImage;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 
 /**
- * Autoprueba headless de PoolView (sin JUnit).
+ * Autoprueba headless del componente del pozo (MVC: PoolModel, PoolView,
+ * PoolController y fachada PoolComponent). Sin JUnit.
  */
 public class PoolViewSelfTest {
 
@@ -115,86 +116,154 @@ public class PoolViewSelfTest {
     }
 
     private static void ejecutar() throws Exception {
-        // 1. Creacion en el EDT.
-        AtomicReference<PoolView> ref = new AtomicReference<>();
-        runOnEdt(() -> ref.set(new PoolView()));
-        PoolView view = ref.get();
-        check(view != null, "PoolView debe instanciarse en el EDT");
-        Dimension pref = view.getPreferredSize();
+        // ===== 1. PoolModel (sin Swing) =====
+        PoolModel modelo = new PoolModel();
+        check(modelo.getRemainingCount() == 0 && !modelo.isDrawEnabled(),
+                "PoolModel inicia con 0 fichas y drawEnabled=false");
+        modelo.setRemainingCount(0);
+        check(modelo.getRemainingCount() == 0, "setRemainingCount(0) deja 0");
+        modelo.setRemainingCount(14);
+        check(modelo.getRemainingCount() == 14, "setRemainingCount(14) deja 14");
+        modelo.setRemainingCount(-5);
+        check(modelo.getRemainingCount() == 0, "valores negativos se normalizan a 0");
+        modelo.setDrawEnabled(true);
+        check(modelo.isDrawEnabled(), "setDrawEnabled(true) habilita el modelo");
+        modelo.setDrawEnabled(false);
+        check(!modelo.isDrawEnabled(), "setDrawEnabled(false) deshabilita el modelo");
+
+        // ===== 2. PoolComponent: fachada y cableado MVC en el EDT =====
+        AtomicReference<PoolComponent> ref = new AtomicReference<>();
+        runOnEdt(() -> ref.set(new PoolComponent()));
+        PoolComponent componente = ref.get();
+        check(componente != null && componente.getPoolModel() != null
+                && componente.getPoolView() != null && componente.getPoolController() != null,
+                "PoolComponent construye modelo, vista y controlador");
+        PoolModel poolModel = componente.getPoolModel();
+        PoolView poolView = componente.getPoolView();
+        PoolController poolController = componente.getPoolController();
+        check(poolView.getModel() == poolModel, "la vista usa el modelo de la fachada");
+        check(poolController.getModel() == poolModel && poolController.getView() == poolView,
+                "el controlador usa el modelo y la vista de la fachada");
+        MouseListener[] listeners = poolView.getMouseListeners();
+        check(listeners.length == 1 && listeners[0] == poolController,
+                "la vista solo tiene registrado el MouseListener del controlador");
+        Dimension pref = poolView.getPreferredSize();
         check(pref.width >= 150 && pref.width <= 180 && pref.height >= 190 && pref.height <= 210,
                 "tamano preferido cercano a 160x200, fue " + pref.width + "x" + pref.height);
-        check(!view.isDrawEnabled(), "drawEnabled inicia en false");
-        check(view.getRemainingCount() == 0, "remainingCount inicia en 0");
+        check(componente.getRemainingCount() == 0 && !componente.isDrawEnabled(),
+                "la fachada inicia con 0 fichas y deshabilitada");
 
-        // 2. Contador de fichas: 0 y 14.
-        runOnEdt(() -> view.setRemainingCount(0));
-        check(view.getRemainingCount() == 0, "setRemainingCount(0) debe dejar 0");
-        runOnEdt(() -> view.setRemainingCount(14));
-        check(view.getRemainingCount() == 14, "setRemainingCount(14) debe dejar 14");
-        runOnEdt(() -> view.setRemainingCount(-5));
-        check(view.getRemainingCount() == 0, "valores negativos se normalizan a 0");
-        runOnEdt(() -> view.setRemainingCount(14));
+        // ===== 3. Contador desde la fachada =====
+        runOnEdt(() -> componente.setRemainingCount(0));
+        check(poolModel.getRemainingCount() == 0 && componente.getRemainingCount() == 0,
+                "setRemainingCount(0) actualiza el modelo");
+        runOnEdt(() -> componente.setRemainingCount(14));
+        check(poolModel.getRemainingCount() == 14 && componente.getRemainingCount() == 14,
+                "setRemainingCount(14) actualiza el modelo");
+        runOnEdt(() -> componente.setRemainingCount(-3));
+        check(poolModel.getRemainingCount() == 0, "la fachada normaliza negativos a 0");
+        runOnEdt(() -> componente.setRemainingCount(14));
 
-        // 3. Habilitado/deshabilitado y cursor.
-        runOnEdt(() -> view.setDrawEnabled(true));
-        check(view.isDrawEnabled(), "setDrawEnabled(true) debe habilitar");
-        check(view.getCursor().getType() == Cursor.HAND_CURSOR, "habilitado usa cursor mano");
-        runOnEdt(() -> view.setDrawEnabled(false));
-        check(!view.isDrawEnabled(), "setDrawEnabled(false) debe deshabilitar");
-        check(view.getCursor().getType() == Cursor.DEFAULT_CURSOR, "deshabilitado usa cursor por defecto");
-        runOnEdt(() -> view.refresh());
+        // ===== 4. Habilitado/deshabilitado y cursor =====
+        runOnEdt(() -> componente.setDrawEnabled(true));
+        check(componente.isDrawEnabled() && poolModel.isDrawEnabled(),
+                "setDrawEnabled(true) actualiza el modelo");
+        check(poolView.getCursor().getType() == Cursor.HAND_CURSOR,
+                "habilitado usa cursor mano");
+        runOnEdt(() -> componente.setDrawEnabled(false));
+        check(!componente.isDrawEnabled() && !poolModel.isDrawEnabled(),
+                "setDrawEnabled(false) actualiza el modelo");
+        check(poolView.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                "deshabilitado usa cursor por defecto");
+        runOnEdt(() -> componente.refresh());
+        check(poolView.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                "refresh sincroniza el cursor sin fallar");
 
-        // 4. Clic izquierdo: solo dispara cuando esta habilitado y hay listener.
+        // ===== 5. Clic a traves del controlador (fachada) =====
         AtomicInteger clics = new AtomicInteger();
-        runOnEdt(() -> view.setOnDrawListener(clics::incrementAndGet));
-        click(view, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        runOnEdt(() -> componente.setOnDrawListener(clics::incrementAndGet));
+        click(poolView, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
         check(clics.get() == 0, "clic izquierdo deshabilitado no llama al listener");
-        runOnEdt(() -> view.setDrawEnabled(true));
-        click(view, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        runOnEdt(() -> componente.setDrawEnabled(true));
+        click(poolView, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
         check(clics.get() == 1, "clic izquierdo habilitado llama al listener");
-        click(view, MouseEvent.BUTTON3, InputEvent.BUTTON3_DOWN_MASK);
+        click(poolView, MouseEvent.BUTTON3, InputEvent.BUTTON3_DOWN_MASK);
         check(clics.get() == 1, "clic derecho no llama al listener");
-        click(view, MouseEvent.BUTTON2, InputEvent.BUTTON2_DOWN_MASK);
+        click(poolView, MouseEvent.BUTTON2, InputEvent.BUTTON2_DOWN_MASK);
         check(clics.get() == 1, "clic central no llama al listener");
-        runOnEdt(() -> view.setDrawEnabled(false));
-        click(view, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        runOnEdt(() -> componente.setDrawEnabled(false));
+        click(poolView, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
         check(clics.get() == 1, "clic con drawEnabled=false no llama al listener");
-        runOnEdt(() -> view.setDrawEnabled(true));
-        click(view, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        runOnEdt(() -> componente.setDrawEnabled(true));
+        click(poolView, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
         check(clics.get() == 2, "varios clics habilitados llaman varias veces");
-        runOnEdt(() -> view.setOnDrawListener(null));
-        click(view, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        runOnEdt(() -> componente.setOnDrawListener(null));
+        click(poolView, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
         check(clics.get() == 2, "sin listener el clic no falla ni llama");
 
-        // 5. Renderizado offscreen en ambos estados.
+        // ===== 6. Controlador directo con modelo/vista propios =====
+        AtomicReference<PoolModel> m2Ref = new AtomicReference<>();
+        AtomicReference<PoolView> v2Ref = new AtomicReference<>();
+        AtomicReference<PoolController> c2Ref = new AtomicReference<>();
         runOnEdt(() -> {
-            view.setRemainingCount(14);
-            view.setDrawEnabled(true);
-            view.refresh();
+            PoolModel m2 = new PoolModel();
+            PoolView v2 = new PoolView(m2);
+            PoolController c2 = new PoolController(m2, v2);
+            m2Ref.set(m2);
+            v2Ref.set(v2);
+            c2Ref.set(c2);
         });
-        BufferedImage enabled = render(view);
+        PoolModel m2 = m2Ref.get();
+        PoolView v2 = v2Ref.get();
+        PoolController c2 = c2Ref.get();
+        AtomicInteger clics2 = new AtomicInteger();
+        runOnEdt(() -> c2.setOnDrawListener(clics2::incrementAndGet));
+        click(v2, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        check(clics2.get() == 0, "controlador directo: deshabilitado no notifica");
+        runOnEdt(() -> {
+            m2.setDrawEnabled(true);
+            c2.syncCursor();
+            v2.refresh();
+        });
+        check(v2.getCursor().getType() == Cursor.HAND_CURSOR,
+                "controlador directo: syncCursor aplica cursor mano");
+        click(v2, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+        check(clics2.get() == 1, "controlador directo: habilitado notifica el clic");
+
+        // ===== 7. Renderizado de la vista (habilitado/deshabilitado y 0/14 fichas) =====
+        runOnEdt(() -> {
+            componente.setRemainingCount(14);
+            componente.setDrawEnabled(true);
+            componente.refresh();
+        });
+        BufferedImage enabled = render(poolView);
         check(paintedPixels(enabled) > 1000, "estado habilitado pinta pixeles");
 
-        runOnEdt(() -> view.setDrawEnabled(false));
-        BufferedImage disabled = render(view);
+        runOnEdt(() -> {
+            componente.setDrawEnabled(false);
+            componente.refresh();
+        });
+        BufferedImage disabled = render(poolView);
         check(paintedPixels(disabled) > 1000, "estado deshabilitado pinta pixeles");
         check(differingPixels(enabled, disabled) > 200,
                 "habilitado y deshabilitado deben verse distintos");
         check(greenDominantPixels(enabled) > greenDominantPixels(disabled) + 100,
                 "habilitado debe mostrar mas verde (resplandor/insignia) que deshabilitado");
 
-        // 6. Renderizado con pozo vacio (0 fichas) en ambos estados.
         runOnEdt(() -> {
-            view.setRemainingCount(0);
-            view.setDrawEnabled(false);
+            componente.setRemainingCount(0);
+            componente.refresh();
         });
-        BufferedImage emptyDisabled = render(view);
+        BufferedImage emptyDisabled = render(poolView);
         check(paintedPixels(emptyDisabled) > 1000, "pozo vacio deshabilitado pinta pixeles");
         check(differingPixels(emptyDisabled, disabled) > 50,
                 "el contador vacio debe cambiar el dibujo respecto a 14 fichas");
 
-        runOnEdt(() -> view.setDrawEnabled(true));
-        BufferedImage emptyEnabled = render(view);
+        runOnEdt(() -> {
+            componente.setDrawEnabled(true);
+            componente.refresh();
+        });
+        BufferedImage emptyEnabled = render(poolView);
         check(paintedPixels(emptyEnabled) > 1000, "pozo vacio habilitado pinta pixeles");
         check(differingPixels(emptyEnabled, emptyDisabled) > 200,
                 "pozo vacio habilitado y deshabilitado deben verse distintos");
