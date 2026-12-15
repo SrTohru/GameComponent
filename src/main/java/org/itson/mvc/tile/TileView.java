@@ -1,5 +1,6 @@
 package org.itson.mvc.tile;
 
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -12,9 +13,13 @@ import javax.swing.SwingUtilities;
 import org.itson.domaincomponent.domain.Tile;
 
 /**
- * Vista de una ficha de domino: dibuja con TileRenderer, soporta seleccion, resaltado y clic.
+ * Vista Swing de una ficha de domino. Se pinta con {@link TileRenderer} (sin
+ * recursos de imagen) y soporta seleccion, resaltado de jugable, boca abajo y
+ * clic izquierdo con listener.
  */
 public class TileView extends JPanel {
+
+    private static final long serialVersionUID = 1L;
 
     private static final Dimension VERTICAL_SIZE = new Dimension(56, 92);
     private static final Dimension HORIZONTAL_SIZE = new Dimension(92, 56);
@@ -37,11 +42,14 @@ public class TileView extends JPanel {
         addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (SwingUtilities.isLeftMouseButton(e) && !TileView.this.faceDown && onClickListener != null) {
+                if (SwingUtilities.isLeftMouseButton(e)
+                        && !TileView.this.faceDown
+                        && onClickListener != null) {
                     onClickListener.accept(TileView.this.tile);
                 }
             }
         });
+        updateCursor();
     }
 
     public Tile getTile() {
@@ -53,8 +61,11 @@ public class TileView extends JPanel {
     }
 
     public void setFaceDown(boolean faceDown) {
-        this.faceDown = faceDown;
-        repaint();
+        if (this.faceDown != faceDown) {
+            this.faceDown = faceDown;
+            updateCursor();
+            repaint();
+        }
     }
 
     public boolean isSelected() {
@@ -62,8 +73,10 @@ public class TileView extends JPanel {
     }
 
     public void setSelected(boolean selected) {
-        this.selected = selected;
-        repaint();
+        if (this.selected != selected) {
+            this.selected = selected;
+            repaint();
+        }
     }
 
     public boolean isPlayable() {
@@ -71,8 +84,10 @@ public class TileView extends JPanel {
     }
 
     public void setPlayable(boolean playable) {
-        this.playable = playable;
-        repaint();
+        if (this.playable != playable) {
+            this.playable = playable;
+            repaint();
+        }
     }
 
     public boolean isVertical() {
@@ -80,13 +95,16 @@ public class TileView extends JPanel {
     }
 
     public void setVertical(boolean vertical) {
-        this.vertical = vertical;
-        revalidate();
-        repaint();
+        if (this.vertical != vertical) {
+            this.vertical = vertical;
+            revalidate();
+            repaint();
+        }
     }
 
     public void setOnClickListener(Consumer<Tile> onClickListener) {
         this.onClickListener = onClickListener;
+        updateCursor();
     }
 
     public void refresh() {
@@ -94,17 +112,28 @@ public class TileView extends JPanel {
         repaint();
     }
 
+    private void updateCursor() {
+        if (onClickListener != null && !faceDown) {
+            setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        } else {
+            setCursor(Cursor.getDefaultCursor());
+        }
+    }
+
     @Override
     public Dimension getPreferredSize() {
-        return vertical ? VERTICAL_SIZE : HORIZONTAL_SIZE;
+        return vertical ? new Dimension(VERTICAL_SIZE) : new Dimension(HORIZONTAL_SIZE);
     }
 
     @Override
     protected void paintComponent(Graphics g) {
         super.paintComponent(g);
         Graphics2D g2 = (Graphics2D) g.create();
-        TileRenderer.paintTile(g2, new Rectangle(0, 0, getWidth(), getHeight()), tile, vertical,
-                faceDown, selected, playable);
-        g2.dispose();
+        try {
+            TileRenderer.paintTile(g2, new Rectangle(0, 0, getWidth(), getHeight()), tile,
+                    vertical, faceDown, selected, playable);
+        } finally {
+            g2.dispose();
+        }
     }
 }
