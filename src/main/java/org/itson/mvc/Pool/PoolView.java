@@ -1,6 +1,5 @@
 package org.itson.mvc.Pool;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -12,17 +11,15 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.Shape;
-import java.awt.event.MouseAdapter;
-import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import javax.swing.JPanel;
-import javax.swing.SwingUtilities;
 import org.itson.enums.ImagesSourcers;
 
 /**
- * Panel del pozo: muestra la imagen del pozo, el contador de fichas restantes
- * y la accion "Comer ficha" cuando esta habilitado.
+ * Vista del pozo: pinta la imagen del pozo, el contador de fichas restantes
+ * y la accion "Comer ficha" segun el estado de {@link PoolModel}.
+ * Solo pinta; los eventos los atiende {@link PoolController}.
  */
 public class PoolView extends JPanel {
 
@@ -47,56 +44,25 @@ public class PoolView extends JPanel {
     private static BufferedImage sourcePoolImage;
     private static boolean sourcePoolImageLoaded;
 
-    private int remainingCount;
-    private boolean drawEnabled;
-    private Runnable onDrawListener;
+    private final PoolModel model;
 
     private BufferedImage scaledPoolImage;
     private int scaledWidth;
     private int scaledHeight;
 
-    public PoolView() {
+    public PoolView(PoolModel model) {
+        if (model == null) {
+            throw new IllegalArgumentException("El modelo del pozo es obligatorio");
+        }
+        this.model = model;
         setPreferredSize(PREFERRED_SIZE);
         setMinimumSize(new Dimension(120, 160));
         setOpaque(false);
         setCursor(Cursor.getDefaultCursor());
-        addMouseListener(new MouseAdapter() {
-            @Override
-            public void mouseClicked(MouseEvent e) {
-                if (!drawEnabled || onDrawListener == null) {
-                    return;
-                }
-                if (SwingUtilities.isLeftMouseButton(e)) {
-                    onDrawListener.run();
-                }
-            }
-        });
     }
 
-    public void setRemainingCount(int count) {
-        int normalized = Math.max(0, count);
-        if (this.remainingCount != normalized) {
-            this.remainingCount = normalized;
-        }
-        repaint();
-    }
-
-    public int getRemainingCount() {
-        return remainingCount;
-    }
-
-    public void setDrawEnabled(boolean enabled) {
-        this.drawEnabled = enabled;
-        setCursor(enabled ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR) : Cursor.getDefaultCursor());
-        repaint();
-    }
-
-    public boolean isDrawEnabled() {
-        return drawEnabled;
-    }
-
-    public void setOnDrawListener(Runnable listener) {
-        this.onDrawListener = listener;
+    public PoolModel getModel() {
+        return model;
     }
 
     public void refresh() {
@@ -120,6 +86,9 @@ public class PoolView extends JPanel {
         if (w <= 0 || h <= 0) {
             return;
         }
+        int remainingCount = model.getRemainingCount();
+        boolean drawEnabled = model.isDrawEnabled();
+
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
@@ -275,7 +244,6 @@ public class PoolView extends JPanel {
             sg.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
             sg.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
             sg.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            sg.setComposite(AlphaComposite.Src);
             sg.drawImage(source, 0, 0, targetW, targetH, null);
         } finally {
             sg.dispose();
