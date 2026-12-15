@@ -15,7 +15,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -25,8 +24,9 @@ import org.itson.domaincomponent.domain.Tile;
 import org.itson.mvc.tile.TileView;
 
 /**
- * Mano del jugador en turno: cabecera con avatar, nombre e indicador de turno
- * y fila horizontal desplazable de fichas ({@link TileView}) clicables.
+ * Vista de la mano del jugador en turno: cabecera con avatar, nombre e
+ * indicador, y fila horizontal desplazable de fichas. Solo pinta/muestra el
+ * estado de {@link HandModel}; los clics los gestiona {@link HandController}.
  */
 public class HandView extends JPanel {
 
@@ -40,6 +40,7 @@ public class HandView extends JPanel {
     private static final Color GOLD_LIGHT = new Color(0xFFE082);
     private static final Color MUTED = new Color(168, 180, 200);
 
+    private final HandModel model;
     private final HudAvatar avatar;
     private final JLabel titleLabel;
     private final JLabel indicatorLabel;
@@ -48,14 +49,14 @@ public class HandView extends JPanel {
     private final JLabel emptyLabel;
     private final JScrollPane scrollPane;
     private final List<TileView> tileViews = new ArrayList<>();
+    private final List<Tile> renderedTiles = new ArrayList<>();
 
-    private String playerName = "";
-    private Tile selectedTile;
-    private Consumer<Tile> onTileSelectedListener;
-    private boolean inputEnabled = true;
-    private boolean turnIndicator;
+    private Runnable onTileViewsChanged;
+    private String renderedAvatarPath;
+    private boolean avatarInitialized;
 
-    public HandView() {
+    public HandView(HandModel model) {
+        this.model = Objects.requireNonNull(model, "model no puede ser null");
         setLayout(new BorderLayout(0, 2));
         setOpaque(false);
         setPreferredSize(new Dimension(1000, 160));
@@ -63,7 +64,7 @@ public class HandView extends JPanel {
 
         avatar = new HudAvatar(44, 14);
 
-        titleLabel = new JLabel("Mano");
+        titleLabel = new JLabel();
         titleLabel.setFont(new Font("SansSerif", Font.BOLD, 18));
         titleLabel.setForeground(Color.WHITE);
 
@@ -102,122 +103,102 @@ public class HandView extends JPanel {
         add(headerPanel, BorderLayout.NORTH);
         add(scrollPane, BorderLayout.CENTER);
 
+        refresh();
+    }
+
+    public HandModel getModel() {
+        return model;
+    }
+
+    /** Lista no modificable de las TileView actuales. */
+    public List<TileView> getTileViews() {
+        return Collections.unmodifiableList(new ArrayList<>(tileViews));
+    }
+
+    /**
+     * El controlador se registra aqui para enganchar sus MouseListener a las
+     * TileView que se crean al reconstruir la mano.
+     */
+    void setOnTileViewsChanged(Runnable onTileViewsChanged) {
+        this.onTileViewsChanged = onTileViewsChanged;
+    }
+
+    /** Sincroniza cabecera, fichas, seleccion y atenuacion con el modelo. */
+    public void refresh() {
         updateHeader();
-        rebuildTiles(null);
-    }
-
-    /** Nombre del jugador en turno. */
-    public void setPlayerName(String name) {
-        this.playerName = name == null ? "" : name.trim();
-        avatar.setFallbackText(this.playerName);
-        updateHeader();
-        repaint();
-    }
-
-    /** Ruta de recurso classpath del avatar (ej. /avatars/El_Gallo.jpg). */
-    public void setAvatarPath(String resourcePath) {
-        avatar.setResourcePath(resourcePath);
-        repaint();
-    }
-
-    /** Reconstruye la fila de fichas y limpia la seleccion. */
-    public void setTiles(List<Tile> tiles) {
-        selectedTile = null;
-        rebuildTiles(tiles);
-        scrollPane.getHorizontalScrollBar().setValue(0);
+        List<Tile> tiles = model.getTiles();
+        if (!sameTiles(renderedTiles, tiles)) {
+            rebuildTiles(tiles);
+            if (onTileViewsChanged != null) {
+                onTileViewsChanged.run();
+            }
+        }
+        updateSelection();
         revalidate();
         repaint();
+    }
+
+    private void updateHeader() {
+        String name = model.getPlayerName();
+        boolean turn = model.isTurnIndicator();
+        if (name == null || name.isEmpty()) {
+            titleLabel.setText(turn ? "Turno de Jugador" : "Mano");
+        } else {
+            titleLabel.setText(turn ? "Turno de " + name : name);
+        }
+        titleLabel.setForeground(turn ? GOLD_LIGHT : Color.WHITE);
+        indicatorLabel.setText(turn ? "\u25CF EN TURNO" : "\u25CF EN ESPERA");
+        indicatorLabel.setForeground(turn ? GOLD : MUTED);
+
+        avatar.setFallbackText(name == null ? "" : name);
+        String path = model.getAvatarPath();
+        if (!avatarInitialized || !Objects.equals(renderedAvatarPath, path)) {
+            avatar.setResourcePath(path);
+            renderedAvatarPath = path;
+            avatarInitialized = true;
+        }
+    }
+
+    private static boolean sameTiles(List<Tile> current, List<Tile> incoming) {
+        if (current.size() != incoming.size()) {
+            return false;
+        }
+        for (int i = 0; i < current.size(); i++) {
+            if (current.get(i) != incoming.get(i)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void rebuildTiles(List<Tile> tiles) {
         tilesPanel.removeAll();
         tileViews.clear();
-        if (tiles == null || tiles.isEmpty()) {
+        renderedTiles.clear();
+        renderedTiles.addAll(tiles);
+        if (tiles.isEmpty()) {
             tilesPanel.add(emptyLabel);
         } else {
             for (Tile tile : tiles) {
-                if (tile == null) {
-                    continue;
-                }
                 TileView view = new TileView(tile);
                 view.setVertical(true);
                 view.setSelected(false);
-                view.setOnClickListener(this::handleTileClick);
                 tileViews.add(view);
                 tilesPanel.add(view);
-            }
-            if (tileViews.isEmpty()) {
-                tilesPanel.add(emptyLabel);
             }
         }
         tilesPanel.revalidate();
         tilesPanel.repaint();
     }
 
-    /** Resalta la TileView cuyo id coincide con la ficha indicada (null limpia). */
-    public void setSelectedTile(Tile tile) {
-        this.selectedTile = tile;
-        updateSelection();
-        repaint();
-    }
-
-    /** Fichas actualmente mostradas en la mano (copia no modificable). */
-    public List<Tile> getTiles() {
-        List<Tile> tiles = new ArrayList<>();
-        for (TileView view : tileViews) {
-            tiles.add(view.getTile());
-        }
-        return Collections.unmodifiableList(tiles);
-    }
-
-    public void setOnTileSelectedListener(Consumer<Tile> listener) {
-        this.onTileSelectedListener = listener;
-    }
-
-    /** Si es false ignora clics y atenua visualmente la mano. */
-    public void setInputEnabled(boolean enabled) {
-        this.inputEnabled = enabled;
-        repaint();
-    }
-
-    /** Cambia el estilo de la cabecera segun si es el turno del jugador. */
-    public void setTurnIndicator(boolean turn) {
-        this.turnIndicator = turn;
-        updateHeader();
-        repaint();
-    }
-
-    private void handleTileClick(Tile tile) {
-        if (!inputEnabled || tile == null) {
-            return;
-        }
-        selectedTile = tile;
-        updateSelection();
-        repaint();
-        if (onTileSelectedListener != null) {
-            onTileSelectedListener.accept(tile);
-        }
-    }
-
     private void updateSelection() {
+        Tile selected = model.getSelectedTile();
         for (TileView view : tileViews) {
             Tile t = view.getTile();
-            boolean match = t != null && selectedTile != null
-                    && Objects.equals(t.getId(), selectedTile.getId());
+            boolean match = t != null && selected != null
+                    && Objects.equals(t.getId(), selected.getId());
             view.setSelected(match);
         }
-    }
-
-    private void updateHeader() {
-        String base = playerName.isEmpty() ? "" : playerName;
-        if (base.isEmpty()) {
-            titleLabel.setText(turnIndicator ? "Turno de Jugador" : "Mano");
-        } else {
-            titleLabel.setText(turnIndicator ? "Turno de " + base : base);
-        }
-        titleLabel.setForeground(turnIndicator ? GOLD_LIGHT : Color.WHITE);
-        indicatorLabel.setText(turnIndicator ? "\u25CF EN TURNO" : "\u25CF EN ESPERA");
-        indicatorLabel.setForeground(turnIndicator ? GOLD : MUTED);
     }
 
     @Override
@@ -228,6 +209,7 @@ public class HandView extends JPanel {
         if (w <= 0 || h <= 0) {
             return;
         }
+        boolean turn = model.isTurnIndicator();
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
 
@@ -236,13 +218,13 @@ public class HandView extends JPanel {
         g2.setColor(new Color(12, 14, 22, 172));
         g2.fill(background);
 
-        if (turnIndicator) {
+        if (turn) {
             g2.setColor(new Color(255, 193, 7, 34));
             g2.fill(new RoundRectangle2D.Float(4f, 4f, w - 8f, 40f, 14f, 14f));
         }
 
-        g2.setColor(turnIndicator ? new Color(255, 193, 7, 200) : new Color(255, 255, 255, 55));
-        g2.setStroke(new BasicStroke(turnIndicator ? 2f : 1f));
+        g2.setColor(turn ? new Color(255, 193, 7, 200) : new Color(255, 255, 255, 55));
+        g2.setStroke(new BasicStroke(turn ? 2f : 1f));
         g2.draw(background);
         g2.dispose();
     }
@@ -250,7 +232,7 @@ public class HandView extends JPanel {
     @Override
     protected void paintChildren(Graphics g) {
         super.paintChildren(g);
-        if (!inputEnabled) {
+        if (!model.isInputEnabled()) {
             int w = getWidth();
             int h = getHeight();
             if (w > 0 && h > 0) {
