@@ -16,12 +16,14 @@ import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
 import javax.swing.border.Border;
 import org.itson.enums.ImagesSourcers;
-import org.itson.game.GameSession;
+import org.itson.mvc.AvatarSelection.AvatarSelectionController;
+import org.itson.mvc.AvatarSelection.AvatarSelectionModel;
 import org.netbeans.lib.awtextra.AbsoluteConstraints;
 import org.netbeans.lib.awtextra.AbsoluteLayout;
 
 /**
- * Pantalla de seleccion de avatar del jugador 1.
+ * Vista de seleccion de avatar del jugador 1. Solo contiene widgets Swing y
+ * delega la logica en AvatarSelectionController.
  */
 public class frmAvatarSelection extends JFrame {
 
@@ -39,13 +41,19 @@ public class frmAvatarSelection extends JFrame {
     private final Border unselectedBorder = BorderFactory.createEmptyBorder(BORDER_WIDTH, BORDER_WIDTH, BORDER_WIDTH, BORDER_WIDTH);
     private final Border unselectedPreviewBorder = BorderFactory.createLineBorder(new Color(90, 60, 30), BORDER_WIDTH);
 
-    private String selectedAvatarKey;
+    private AvatarSelectionController controller;
     private JLabel avatarSeleccionado;
     private JButton unirse;
 
     private frmAvatarSelection() {
         initComponents();
-        syncFromSession();
+        controller = new AvatarSelectionController(this, new AvatarSelectionModel());
+        unirse.addActionListener(e -> controller.onContinueRequested());
+        for (Map.Entry<String, JButton> entry : avatarButtons.entrySet()) {
+            String avatarKey = entry.getKey();
+            entry.getValue().addActionListener(e -> controller.onAvatarSelected(avatarKey));
+        }
+        controller.syncFromSession();
         setLocationRelativeTo(null);
     }
 
@@ -56,10 +64,14 @@ public class frmAvatarSelection extends JFrame {
         return avatarSelectionInstance;
     }
 
+    public AvatarSelectionController getController() {
+        return controller;
+    }
+
     @Override
     public void setVisible(boolean visible) {
-        if (visible) {
-            syncFromSession();
+        if (visible && controller != null) {
+            controller.syncFromSession();
             setLocationRelativeTo(null);
         }
         super.setVisible(visible);
@@ -125,7 +137,6 @@ public class frmAvatarSelection extends JFrame {
         unirse = new JButton("Ir al lobby");
         unirse.setFont(new Font("Segoe UI", Font.PLAIN, 48));
         unirse.setFocusPainted(false);
-        unirse.addActionListener(e -> goToLobby());
         fondoPanel.add(unirse, new AbsoluteConstraints(490, 620, 300, 68));
 
         JLabel fondo = new JLabel(ImagesSourcers.loadIcon("/home/fondo.jpeg"));
@@ -144,46 +155,21 @@ public class frmAvatarSelection extends JFrame {
         boton.setBorderPainted(true);
         boton.setMargin(new Insets(0, 0, 0, 0));
         boton.setBorder(unselectedBorder);
-        boton.addActionListener(e -> selectAvatar(avatarKey));
         return boton;
     }
 
     /**
-     * Guarda el avatar elegido en el campo y en la sesion.
+     * Resalta el avatar seleccionado y actualiza la vista previa.
+     * Si avatarKey es null muestra el estado "sin avatar".
      */
-    private void selectAvatar(String avatarKey) {
-        if (avatarKey == null || !avatarButtons.containsKey(avatarKey)) {
-            return;
-        }
-        selectedAvatarKey = avatarKey;
-        GameSession.getInstance().setSelectedAvatarKey(avatarKey);
-        updateSelectionVisuals();
-    }
-
-    /**
-     * Recupera la seleccion previa guardada en GameSession (preseleccion visual).
-     */
-    private void syncFromSession() {
-        if (avatarButtons.isEmpty()) {
-            return;
-        }
-        String key = GameSession.getInstance().getSelectedAvatarKey();
-        if (key != null && avatarButtons.containsKey(key)) {
-            selectedAvatarKey = key;
-        } else {
-            selectedAvatarKey = null;
-        }
-        updateSelectionVisuals();
-    }
-
-    private void updateSelectionVisuals() {
+    public void showSelection(String avatarKey) {
         for (Map.Entry<String, JButton> entry : avatarButtons.entrySet()) {
-            boolean selected = entry.getKey().equals(selectedAvatarKey);
+            boolean selected = entry.getKey().equals(avatarKey);
             entry.getValue().setBorder(selected ? selectedBorder : unselectedBorder);
         }
-        if (selectedAvatarKey != null) {
+        if (avatarKey != null && avatarButtons.containsKey(avatarKey)) {
             avatarSeleccionado.setIcon(ImagesSourcers.loadIcon(
-                    ImagesSourcers.getAvatarResourcePath(selectedAvatarKey)));
+                    ImagesSourcers.getAvatarResourcePath(avatarKey)));
             avatarSeleccionado.setText("");
             avatarSeleccionado.setBorder(selectedBorder);
         } else {
@@ -195,17 +181,7 @@ public class frmAvatarSelection extends JFrame {
         avatarSeleccionado.repaint();
     }
 
-    private void goToLobby() {
-        if (selectedAvatarKey == null || !avatarButtons.containsKey(selectedAvatarKey)) {
-            JOptionPane.showMessageDialog(this,
-                    "Selecciona un avatar para jugar",
-                    "Avatar no seleccionado",
-                    JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        GameSession.getInstance().setSelectedAvatarKey(selectedAvatarKey);
-        frmHome home = frmHome.getInstance();
-        setVisible(false);
-        home.setVisible(true);
+    public void showWarning(String message, String title) {
+        JOptionPane.showMessageDialog(this, message, title, JOptionPane.WARNING_MESSAGE);
     }
 }

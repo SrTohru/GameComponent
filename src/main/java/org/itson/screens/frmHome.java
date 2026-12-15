@@ -5,7 +5,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Image;
 import java.awt.Insets;
-import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
@@ -15,12 +14,13 @@ import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.WindowConstants;
 import org.itson.enums.ImagesSourcers;
-import org.itson.game.GameSession;
+import org.itson.mvc.AvatarSelection.AvatarSelectionModel;
+import org.itson.mvc.AvatarSelection.HomeController;
 import org.netbeans.lib.awtextra.AbsoluteConstraints;
 import org.netbeans.lib.awtextra.AbsoluteLayout;
 
 /**
- * Pantalla de inicio: muestra el avatar elegido y permite entrar al lobby o regresar.
+ * Vista de inicio: muestra el avatar elegido y delega la navegacion en HomeController.
  */
 public class frmHome extends JFrame {
 
@@ -31,6 +31,7 @@ public class frmHome extends JFrame {
 
     private static frmHome homeInstance;
 
+    private HomeController controller;
     private JLabel lblSelectedAvatar;
     private JLabel lblSelectedName;
     private JButton btnJoin;
@@ -38,7 +39,10 @@ public class frmHome extends JFrame {
 
     private frmHome() {
         initComponents();
-        refreshPlayer();
+        controller = new HomeController(this, new AvatarSelectionModel());
+        btnJoin.addActionListener(e -> controller.onJoinRequested());
+        btnRegresar.addActionListener(e -> controller.onBackRequested());
+        controller.refreshFromSession();
         setLocationRelativeTo(null);
     }
 
@@ -49,33 +53,34 @@ public class frmHome extends JFrame {
         return homeInstance;
     }
 
+    public HomeController getController() {
+        return controller;
+    }
+
     @Override
     public void setVisible(boolean visible) {
-        if (visible) {
-            refreshPlayer();
+        if (visible && controller != null) {
+            controller.refreshFromSession();
             setLocationRelativeTo(null);
         }
         super.setVisible(visible);
     }
 
     /**
-     * Actualiza la vista previa con el avatar/nombre guardado en GameSession.
+     * Muestra el avatar y nombre elegidos en la vista previa (lo llama el controller).
      */
-    public void refreshPlayer() {
-        if (lblSelectedAvatar == null || lblSelectedName == null) {
-            return;
-        }
-        GameSession session = GameSession.getInstance();
-        String key = session.getSelectedAvatarKey();
-        List<String> keys = session.getAllAvatarKeys();
-        if (key != null && keys.contains(key)) {
-            ImageIcon icon = ImagesSourcers.loadIcon(ImagesSourcers.getAvatarResourcePath(key));
-            lblSelectedAvatar.setIcon(scaleIcon(icon, AVATAR_PREVIEW_WIDTH, AVATAR_PREVIEW_HEIGHT));
-            lblSelectedName.setText(key);
-        } else {
-            lblSelectedAvatar.setIcon(null);
-            lblSelectedName.setText("Sin avatar");
-        }
+    public void showSelectedAvatar(String avatarKey) {
+        ImageIcon icon = ImagesSourcers.loadIcon(ImagesSourcers.getAvatarResourcePath(avatarKey));
+        lblSelectedAvatar.setIcon(scaleIcon(icon, AVATAR_PREVIEW_WIDTH, AVATAR_PREVIEW_HEIGHT));
+        lblSelectedName.setText(avatarKey);
+    }
+
+    /**
+     * Muestra el estado sin avatar seleccionado.
+     */
+    public void showNoAvatar() {
+        lblSelectedAvatar.setIcon(null);
+        lblSelectedName.setText("Sin avatar");
     }
 
     private static ImageIcon scaleIcon(ImageIcon icon, int width, int height) {
@@ -102,7 +107,6 @@ public class frmHome extends JFrame {
         btnJoin.setContentAreaFilled(false);
         btnJoin.setFocusPainted(false);
         btnJoin.setMargin(new Insets(0, 0, 0, 0));
-        btnJoin.addActionListener(e -> btnJoinActionPerformed());
         jPanel2.add(btnJoin, new AbsoluteConstraints(480, 580, 330, 102));
 
         btnRegresar = new JButton();
@@ -113,7 +117,6 @@ public class frmHome extends JFrame {
         btnRegresar.setContentAreaFilled(false);
         btnRegresar.setFocusPainted(false);
         btnRegresar.setMargin(new Insets(0, 0, 0, 0));
-        btnRegresar.addActionListener(e -> btnRegresarActionPerformed());
         jPanel2.add(btnRegresar, new AbsoluteConstraints(990, 640, 243, 71));
 
         JLabel lbNmatch = new JLabel("Numero");
@@ -165,18 +168,5 @@ public class frmHome extends JFrame {
 
         setContentPane(jPanel2);
         pack();
-    }
-
-    private void btnJoinActionPerformed() {
-        frmLobby lobby = frmLobby.getInstance();
-        lobby.refreshPlayers();
-        setVisible(false);
-        lobby.setLocationRelativeTo(null);
-        lobby.setVisible(true);
-    }
-
-    private void btnRegresarActionPerformed() {
-        setVisible(false);
-        frmAvatarSelection.getInstance().setVisible(true);
     }
 }

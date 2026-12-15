@@ -4,7 +4,6 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Insets;
-import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -16,25 +15,26 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.WindowConstants;
 import org.itson.enums.ImagesSourcers;
-import org.itson.game.GameSession;
 import org.itson.game.LobbySetup;
-import org.itson.game.PlayerProfile;
+import org.itson.mvc.Lobby.LobbyController;
+import org.itson.mvc.Lobby.LobbyModel;
 import org.netbeans.lib.awtextra.AbsoluteConstraints;
 import org.netbeans.lib.awtextra.AbsoluteLayout;
 
 /**
- * Lobby: permite elegir de 2 a 4 jugadores, muestra los perfiles con sus avatares
- * y guarda la configuracion en GameSession antes de iniciar la partida.
+ * Vista del lobby: widgets Swing para elegir de 2 a 4 jugadores, lista de
+ * jugadores y botones. La logica vive en LobbyController/LobbyModel.
  */
 public class frmLobby extends JFrame {
 
     private static final int WINDOW_WIDTH = 1280;
     private static final int WINDOW_HEIGHT = 720;
     private static final Integer[] PLAYER_COUNT_OPTIONS = {2, 3, 4};
-    private static final int DEFAULT_PLAYER_COUNT = 4;
 
     private static frmLobby lobbyInstance;
 
+    private LobbyController controller;
+    private boolean updatingCombo;
     private JComboBox<Integer> cmbPlayers;
     private JTextArea txtPlayers;
     private JButton btnBack;
@@ -42,7 +42,23 @@ public class frmLobby extends JFrame {
 
     private frmLobby() {
         initComponents();
-        refreshPlayers();
+        controller = new LobbyController(this, new LobbyModel());
+        cmbPlayers.addActionListener(e -> {
+            if (!updatingCombo && controller != null) {
+                controller.onPlayerCountChanged(getSelectedPlayerCount());
+            }
+        });
+        btnBack.addActionListener(e -> {
+            if (controller != null) {
+                controller.onBackRequested();
+            }
+        });
+        btnReady.addActionListener(e -> {
+            if (controller != null) {
+                controller.onReadyRequested();
+            }
+        });
+        controller.refresh();
         setLocationRelativeTo(null);
     }
 
@@ -53,40 +69,73 @@ public class frmLobby extends JFrame {
         return lobbyInstance;
     }
 
+    public LobbyController getController() {
+        return controller;
+    }
+
     @Override
     public void setVisible(boolean visible) {
-        if (visible) {
-            refreshPlayers();
+        if (visible && controller != null) {
+            controller.refresh();
             setLocationRelativeTo(null);
         }
         super.setVisible(visible);
     }
 
     /**
-     * Reconstruye la lista visible de jugadores segun la cantidad elegida y el
-     * avatar seleccionado en GameSession.
+     * Delega en el controlador para reconstruir la lista de jugadores.
      */
     public void refreshPlayers() {
-        if (cmbPlayers == null || txtPlayers == null) {
-            return;
-        }
-        int cantidad = getSelectedPlayerCount();
-        try {
-            List<PlayerProfile> profiles = LobbySetup.buildProfiles(
-                    GameSession.getInstance().getSelectedAvatarKey(), cantidad);
-            txtPlayers.setText(LobbySetup.describePlayers(profiles));
-            txtPlayers.setCaretPosition(0);
-        } catch (IllegalArgumentException ex) {
-            txtPlayers.setText("No se pudo cargar la lista de jugadores: " + ex.getMessage());
+        if (controller != null) {
+            controller.refresh();
         }
     }
 
-    private int getSelectedPlayerCount() {
+    /**
+     * @return la cantidad de jugadores seleccionada en el combo (2, 3 o 4).
+     */
+    public int getSelectedPlayerCount() {
         if (cmbPlayers == null) {
-            return DEFAULT_PLAYER_COUNT;
+            return LobbyModel.DEFAULT_PLAYER_COUNT;
         }
         Object selected = cmbPlayers.getSelectedItem();
-        return selected instanceof Integer ? (Integer) selected : DEFAULT_PLAYER_COUNT;
+        return selected instanceof Integer ? (Integer) selected : LobbyModel.DEFAULT_PLAYER_COUNT;
+    }
+
+    /**
+     * Selecciona una cantidad en el combo sin disparar eventos al controlador.
+     */
+    public void setSelectedPlayerCount(int playerCount) {
+        if (cmbPlayers == null) {
+            return;
+        }
+        updatingCombo = true;
+        try {
+            if (!Integer.valueOf(playerCount).equals(cmbPlayers.getSelectedItem())) {
+                cmbPlayers.setSelectedItem(Integer.valueOf(playerCount));
+            }
+        } finally {
+            updatingCombo = false;
+        }
+    }
+
+    /**
+     * Muestra el texto de la lista de jugadores.
+     */
+    public void setPlayerListText(String text) {
+        if (txtPlayers == null) {
+            return;
+        }
+        txtPlayers.setText(text == null ? "" : text);
+        txtPlayers.setCaretPosition(0);
+    }
+
+    public String getPlayerListText() {
+        return txtPlayers == null ? "" : txtPlayers.getText();
+    }
+
+    public void showMessage(String title, String message) {
+        JOptionPane.showMessageDialog(this, message, title, JOptionPane.WARNING_MESSAGE);
     }
 
     private void initComponents() {
@@ -109,10 +158,9 @@ public class frmLobby extends JFrame {
         content.add(lbPlayerCount, new AbsoluteConstraints(398, 332, 160, 22));
 
         cmbPlayers = new JComboBox<>(PLAYER_COUNT_OPTIONS);
-        cmbPlayers.setSelectedItem(Integer.valueOf(DEFAULT_PLAYER_COUNT));
+        cmbPlayers.setSelectedItem(Integer.valueOf(LobbyModel.DEFAULT_PLAYER_COUNT));
         cmbPlayers.setFont(new Font("SansSerif", Font.BOLD, 14));
         cmbPlayers.setFocusable(false);
-        cmbPlayers.addActionListener(e -> refreshPlayers());
         content.add(cmbPlayers, new AbsoluteConstraints(398, 358, 70, 28));
 
         JLabel lbTilesInfo = new JLabel(LobbySetup.TILES_PER_PLAYER + " fichas por jugador");
@@ -141,7 +189,6 @@ public class frmLobby extends JFrame {
         btnBack.setContentAreaFilled(false);
         btnBack.setFocusPainted(false);
         btnBack.setMargin(new Insets(0, 0, 0, 0));
-        btnBack.addActionListener(e -> btnBackActionPerformed());
         content.add(btnBack, new AbsoluteConstraints(220, 590, 315, 89));
 
         btnReady = new JButton();
@@ -152,7 +199,6 @@ public class frmLobby extends JFrame {
         btnReady.setContentAreaFilled(false);
         btnReady.setFocusPainted(false);
         btnReady.setMargin(new Insets(0, 0, 0, 0));
-        btnReady.addActionListener(e -> btnReadyActionPerformed());
         content.add(btnReady, new AbsoluteConstraints(740, 590, 315, 89));
 
         JLabel lbBackground = new JLabel(ImagesSourcers.loadIcon("/lobby/fondo.jpeg"));
@@ -160,32 +206,5 @@ public class frmLobby extends JFrame {
 
         setContentPane(content);
         pack();
-    }
-
-    private void btnBackActionPerformed() {
-        setVisible(false);
-        frmHome.getInstance().setVisible(true);
-    }
-
-    private void btnReadyActionPerformed() {
-        List<PlayerProfile> profiles;
-        try {
-            profiles = LobbySetup.buildProfiles(
-                    GameSession.getInstance().getSelectedAvatarKey(), getSelectedPlayerCount());
-        } catch (RuntimeException ex) {
-            JOptionPane.showMessageDialog(this,
-                    "No se pudo iniciar la partida: " + ex.getMessage(),
-                    "Lobby",
-                    JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        GameSession session = GameSession.getInstance();
-        session.setProfiles(profiles);
-        session.setTilesPerPlayer(LobbySetup.TILES_PER_PLAYER);
-        setVisible(false);
-        frmMatch match = frmMatch.getInstance();
-        match.startNewMatch();
-        match.setLocationRelativeTo(null);
-        match.setVisible(true);
     }
 }
