@@ -26,9 +26,9 @@ import org.itson.mvc.tile.TileRenderer;
  *
  * <p>Lee el estado de {@link BoardModel} y pinta el fondo (imagen
  * /match/Tablero.jpeg cacheada, o una mesa verde de respaldo), la cadena de
- * fichas del dominio en orden izquierda -&gt; derecha repartida en filas en
- * serpentina cuando no cabe en una sola fila, y las zonas de los extremos
- * izquierdo y derecho cuando hay una ficha seleccionada.</p>
+ * fichas del dominio en orden izquierda -&gt; derecha SIEMPRE en una sola fila
+ * horizontal recta (sin serpentina y sin solapamientos) y las zonas de los
+ * extremos izquierdo y derecho en los gutters laterales, fuera de la cadena.</p>
  */
 public class BoardView extends JPanel {
 
@@ -39,12 +39,11 @@ public class BoardView extends JPanel {
     private static final int PREFERRED_HEIGHT = 420;
     private static final int CORNER_ARC = 22;
 
-    private static final int BASE_TILE_W = 72;
-    private static final int BASE_TILE_H = 38;
-    private static final int MIN_TILE_W = 30;
-    private static final int MIN_TILE_H = 18;
-    private static final int BASE_GAP_X = 6;
-    private static final int BASE_GAP_Y = 10;
+    private static final int MAX_TILE_W = 76;
+    private static final int MAX_TILE_H = 38;
+    private static final int MIN_TILE_W = 12;
+    private static final int MIN_TILE_H = 12;
+    private static final int ABS_MIN_TILE_W = 4;
     private static final int MARGIN = 16;
     private static final int TOP_MARGIN = 12;
     private static final int BOTTOM_BAND = 38;
@@ -54,6 +53,7 @@ public class BoardView extends JPanel {
 
     // Colores de apoyo
     private static final Color COLOR_PLAYABLE = new Color(0x2E7D32);
+    private static final Color COLOR_PLAYABLE_BRIGHT = new Color(67, 160, 71);
     private static final Color COLOR_WARNING_BG = new Color(0xB71C1C);
     private static final Color COLOR_WARNING_FG = new Color(0xFFEBEE);
     private static final Color COLOR_HINT_BG = new Color(0x263238);
@@ -208,8 +208,13 @@ public class BoardView extends JPanel {
         Layout layout = computeLayout(width, height, tiles.size());
         Rectangle firstRect = layout.tileBounds(0);
         Rectangle lastRect = layout.tileBounds(tiles.size() - 1);
+        Rectangle leftZone = layout.leftZoneBounds();
+        Rectangle rightZone = layout.rightZoneBounds();
 
-        // Halos verdes detras de los extremos jugables
+        // Linea guia horizontal sutil detras de la cadena, conectando ambos extremos.
+        paintChainGuide(g2, layout, leftZone, rightZone);
+
+        // Halos verdes detras de los extremos de la cadena jugables.
         if (selected != null && canLeft) {
             paintEndHalo(g2, firstRect);
         }
@@ -217,23 +222,23 @@ public class BoardView extends JPanel {
             paintEndHalo(g2, lastRect);
         }
 
-        // Cadena de fichas en orden izquierda -> derecha (filas en serpentina)
+        // Cadena de fichas en una sola fila horizontal (orden izquierda -> derecha).
         for (int i = 0; i < tiles.size(); i++) {
             Rectangle rect = layout.tileBounds(i);
-            int arc = Math.max(6, rect.height / 4);
+            int arc = Math.max(4, Math.min(rect.width, rect.height) / 4);
+            int shadowX = Math.max(1, rect.width / 36);
+            int shadowY = Math.max(1, rect.height / 14);
             g2.setColor(new Color(0, 0, 0, 85));
-            g2.fillRoundRect(rect.x + 2, rect.y + 3, rect.width, rect.height, arc, arc);
+            g2.fillRoundRect(rect.x + shadowX, rect.y + shadowY, rect.width, rect.height, arc, arc);
             Tile tile = tiles.get(i);
             if (tile != null) {
                 TileRenderer.paintTile(g2, rect, tile, false, false, false, false);
             }
         }
 
-        // Zonas de extremo: marcador neutral o zona pulsable con ficha fantasma
-        Rectangle leftZone = endZoneBounds(firstRect, layout, true, width, height);
-        Rectangle rightZone = endZoneBounds(lastRect, layout, false, width, height);
-        paintEndZone(g2, leftZone, true, selected != null, canLeft, false, leftOpen, selected, width);
-        paintEndZone(g2, rightZone, false, selected != null, canRight, false, rightOpen, selected, width);
+        // Zonas de extremo en los gutters izquierdo y derecho, fuera de la cadena.
+        paintEndZone(g2, leftZone, true, selected != null, canLeft, false, leftOpen, selected, width, height);
+        paintEndZone(g2, rightZone, false, selected != null, canRight, false, rightOpen, selected, width, height);
 
         // Mensaje inferior
         if (selected == null) {
@@ -254,6 +259,11 @@ public class BoardView extends JPanel {
         int tileH = layout.tileH;
         int groupH = LABEL_HEIGHT + LABEL_GAP + tileH;
         int centerY = height / 2;
+
+        // Zonas fantasma laterales (mismo layout de 1 ficha), pegadas a los bordes.
+        Rectangle leftZone = new Rectangle(layout.margin, layout.zoneY, tileW, groupH);
+        Rectangle rightZone = new Rectangle(width - layout.margin - tileW, layout.zoneY, tileW, groupH);
+        paintChainGuide(g2, layout, leftZone, rightZone);
 
         Font titleFont = new Font("Segoe UI", Font.BOLD, Math.max(16, Math.min(28, width / 30)));
         Font subFont = new Font("Segoe UI", Font.PLAIN, Math.max(11, Math.min(15, width / 60)));
@@ -296,125 +306,128 @@ public class BoardView extends JPanel {
         g2.setColor(new Color(0xCFD8DC));
         g2.drawString(subtitle, subX, subY);
 
-        if (selected != null) {
-            int leftX = Math.max(4, Math.min(MARGIN + 16, boxX - 16 - tileW));
-            int rightX = Math.max(width - MARGIN - 16 - tileW, Math.min(width - 4 - tileW, boxX + boxW + 16));
-            rightX = Math.max(4, Math.min(rightX, width - 4 - tileW));
-            int zoneY = Math.max(4, Math.min(centerY - groupH / 2, height - 4 - groupH));
-            Rectangle leftZone = new Rectangle(leftX, zoneY, tileW, groupH);
-            Rectangle rightZone = new Rectangle(rightX, zoneY, tileW, groupH);
-            paintEndZone(g2, leftZone, true, true, true, true, -1, selected, width);
-            paintEndZone(g2, rightZone, false, true, true, true, -1, selected, width);
+        // Zonas de extremo: neutrales con "?" o verdes con la ficha fantasma si hay seleccion.
+        paintEndZone(g2, leftZone, true, selected != null, true, true, -1, selected, width, height);
+        paintEndZone(g2, rightZone, false, selected != null, true, true, -1, selected, width, height);
+    }
+
+    private static void paintChainGuide(Graphics2D g2, Layout layout, Rectangle leftZone, Rectangle rightZone) {
+        int cy = layout.rowY + layout.tileH / 2;
+        int x1 = leftZone.x + leftZone.width / 2;
+        int x2 = rightZone.x + rightZone.width / 2;
+        if (x2 <= x1) {
+            return;
         }
+        g2.setColor(new Color(255, 235, 170, 42));
+        g2.setStroke(new BasicStroke(3.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        g2.drawLine(x1, cy, x2, cy);
+        g2.setColor(new Color(255, 235, 170, 95));
+        g2.setStroke(new BasicStroke(1.2f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{6f, 6f}, 0f));
+        g2.drawLine(x1, cy, x2, cy);
     }
 
     private static void paintEndHalo(Graphics2D g2, Rectangle rect) {
-        int grow = 4;
-        int arc = Math.max(10, rect.height / 2);
+        int grow = Math.max(2, Math.min(4, rect.height / 6));
+        int arc = Math.max(6, rect.height / 2);
         for (int i = 3; i >= 1; i--) {
             g2.setColor(new Color(76, 175, 80, 38));
-            g2.setStroke(new BasicStroke(3f + i * 2.5f));
+            g2.setStroke(new BasicStroke(2f + i * 2f));
             g2.draw(new RoundRectangle2D.Float(rect.x - grow - i, rect.y - grow - i,
                     rect.width + 2f * (grow + i), rect.height + 2f * (grow + i), arc, arc));
         }
         g2.setColor(new Color(76, 175, 80, 140));
-        g2.setStroke(new BasicStroke(3f));
+        g2.setStroke(new BasicStroke(2.2f));
         g2.draw(new RoundRectangle2D.Float(rect.x - grow, rect.y - grow,
                 rect.width + 2f * grow, rect.height + 2f * grow, arc, arc));
-    }
-
-    private static Rectangle endZoneBounds(Rectangle endpoint, Layout layout, boolean left, int width, int height) {
-        int groupW = layout.tileW;
-        int groupH = LABEL_HEIGHT + LABEL_GAP + layout.tileH;
-        int gap = layout.gapX + 8;
-        int x = left ? endpoint.x - gap - groupW : endpoint.x + endpoint.width + gap;
-        int centerY = endpoint.y + endpoint.height / 2;
-        int y = centerY - groupH / 2;
-        x = Math.max(2, Math.min(x, Math.max(2, width - 2 - groupW)));
-        y = Math.max(2, Math.min(y, Math.max(2, height - 2 - groupH)));
-        return new Rectangle(x, y, groupW, groupH);
     }
 
     /**
      * Dibuja la zona de un extremo. Sin seleccion muestra el marcador neutral
      * con el valor abierto; con seleccion muestra la zona verde pulsable (con
-     * ficha fantasma) o la zona roja bloqueada.
+     * ficha fantasma e indicacion "COLOCA AQUI") o la zona roja bloqueada con X.
      */
     private static void paintEndZone(Graphics2D g2, Rectangle zone, boolean left, boolean hasSelection,
-            boolean playable, boolean emptyBoard, int openValue, Tile tile, int panelWidth) {
+            boolean playable, boolean emptyBoard, int openValue, Tile tile, int panelWidth, int panelHeight) {
         String title = left ? "IZQUIERDA" : "DERECHA";
         Rectangle ghost = new Rectangle(zone.x, zone.y + LABEL_HEIGHT + LABEL_GAP,
                 zone.width, zone.height - LABEL_HEIGHT - LABEL_GAP);
-        int radius = Math.max(8, Math.min(ghost.width, ghost.height) / 4);
+        int radius = Math.max(4, Math.min(ghost.width, ghost.height) / 4);
         int labelCenterX = zone.x + zone.width / 2;
 
         if (!hasSelection) {
-            g2.setColor(new Color(15, 23, 30, 115));
+            // Marcador neutral con el valor abierto del extremo (o "?" si el tablero esta vacio).
+            g2.setColor(new Color(15, 23, 30, 135));
             g2.fill(new RoundRectangle2D.Float(ghost.x, ghost.y, ghost.width, ghost.height, radius, radius));
-            g2.setColor(new Color(255, 235, 170, 155));
+            g2.setColor(new Color(255, 235, 170, 165));
             g2.setStroke(new BasicStroke(1.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{5f, 4f}, 0f));
             g2.draw(new RoundRectangle2D.Float(ghost.x + 1f, ghost.y + 1f, ghost.width - 2f, ghost.height - 2f, radius, radius));
-            if (openValue >= 0) {
-                Font valueFont = new Font("Segoe UI", Font.BOLD, Math.max(11, Math.min(20, ghost.height - 12)));
-                g2.setFont(valueFont);
-                FontMetrics fm = g2.getFontMetrics();
-                String value = String.valueOf(openValue);
-                int tx = ghost.x + (ghost.width - fm.stringWidth(value)) / 2;
-                int ty = ghost.y + (ghost.height - fm.getHeight()) / 2 + fm.getAscent();
-                g2.setColor(new Color(0, 0, 0, 160));
-                g2.drawString(value, tx + 1, ty + 1);
-                g2.setColor(new Color(0xFFF3C4));
-                g2.drawString(value, tx, ty);
-            }
+
+            String value = openValue >= 0 ? String.valueOf(openValue) : "?";
+            int fontSize = Math.max(9, Math.min(22, (int) Math.round(Math.min(ghost.width, ghost.height) * 0.78)));
+            Font valueFont = new Font("Segoe UI", Font.BOLD, fontSize);
+            g2.setFont(valueFont);
+            FontMetrics fm = g2.getFontMetrics();
+            int tx = ghost.x + (ghost.width - fm.stringWidth(value)) / 2;
+            int ty = ghost.y + (ghost.height - fm.getHeight()) / 2 + fm.getAscent();
+            g2.setColor(new Color(0, 0, 0, 160));
+            g2.drawString(value, tx + 1, ty + 1);
+            g2.setColor(new Color(0xFFF3C4));
+            g2.drawString(value, tx, ty);
+
             paintLabelPill(g2, title, labelCenterX, zone.y, zone.width, panelWidth,
                     new Color(38, 30, 24, 205), new Color(0xFFE082), false);
+            paintCaptionPill(g2, ghost, emptyBoard ? "INICIO" : "ABIERTO",
+                    new Color(38, 30, 24, 225), new Color(0xFFE082), panelWidth, panelHeight);
             return;
         }
 
         if (playable) {
             // Resplandor verde
-            for (int i = 3; i >= 1; i--) {
-                g2.setColor(new Color(76, 175, 80, 30));
-                g2.setStroke(new BasicStroke(2f + i * 2.5f));
+            int glow = Math.max(2, Math.min(3, ghost.height / 6));
+            for (int i = glow; i >= 1; i--) {
+                g2.setColor(new Color(76, 175, 80, 46));
+                g2.setStroke(new BasicStroke(2f + i * 2.2f));
                 g2.draw(new RoundRectangle2D.Float(ghost.x - i, ghost.y - i,
-                        ghost.width + 2f * i, ghost.height + 2f * i, radius + 4, radius + 4));
+                        ghost.width + 2f * i, ghost.height + 2f * i, radius + 3, radius + 3));
             }
-            g2.setColor(new Color(46, 125, 50, 125));
+            g2.setColor(new Color(46, 125, 50, 140));
             g2.fill(new RoundRectangle2D.Float(ghost.x, ghost.y, ghost.width, ghost.height, radius, radius));
 
             // Ficha fantasma orientada para conectar con el extremo
             if (tile != null) {
                 int[] values = ghostValues(tile, left, openValue, emptyBoard);
                 Composite old = g2.getComposite();
-                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.62f));
+                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.78f));
                 TileRenderer.paintTile(g2, ghost, values[0], values[1], false, false, false, false);
                 g2.setComposite(old);
             }
 
-            g2.setColor(new Color(0x2E7D32));
-            g2.setStroke(new BasicStroke(2.2f));
+            g2.setColor(COLOR_PLAYABLE_BRIGHT);
+            g2.setStroke(new BasicStroke(2.4f));
             g2.draw(new RoundRectangle2D.Float(ghost.x - 1f, ghost.y - 1f, ghost.width + 2f, ghost.height + 2f, radius + 2, radius + 2));
 
             paintLabelPill(g2, title, labelCenterX, zone.y, zone.width, panelWidth,
                     COLOR_PLAYABLE, Color.WHITE, true);
+            paintCaptionPill(g2, ghost, "COLOCA AQUÍ", COLOR_PLAYABLE, Color.WHITE, panelWidth, panelHeight);
         } else {
-            // Zona bloqueada: fondo rojo oscuro, borde discontinuo y cruz
+            // Zona bloqueada: fondo rojo oscuro, borde discontinuo y cruz roja
             g2.setColor(new Color(45, 16, 16, 160));
             g2.fill(new RoundRectangle2D.Float(ghost.x, ghost.y, ghost.width, ghost.height, radius, radius));
-            g2.setColor(new Color(239, 83, 80, 175));
+            g2.setColor(new Color(239, 83, 80, 190));
             g2.setStroke(new BasicStroke(1.8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND, 1f, new float[]{5f, 4f}, 0f));
             g2.draw(new RoundRectangle2D.Float(ghost.x + 1f, ghost.y + 1f, ghost.width - 2f, ghost.height - 2f, radius, radius));
 
             int cx = ghost.x + ghost.width / 2;
             int cy = ghost.y + ghost.height / 2;
-            int s = Math.max(4, Math.min(ghost.width, ghost.height) / 5);
-            g2.setColor(new Color(239, 83, 80, 190));
-            g2.setStroke(new BasicStroke(2.5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            int s = Math.max(4, Math.min(ghost.width, ghost.height) / 4);
+            g2.setColor(new Color(0xFF5252));
+            g2.setStroke(new BasicStroke(2.6f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             g2.drawLine(cx - s, cy - s, cx + s, cy + s);
             g2.drawLine(cx + s, cy - s, cx - s, cy + s);
 
             paintLabelPill(g2, title, labelCenterX, zone.y, zone.width, panelWidth,
-                    new Color(86, 26, 26, 225), new Color(0xFFCDD2), false);
+                    new Color(86, 26, 26, 230), new Color(0xFFCDD2), false);
+            paintCaptionPill(g2, ghost, "NO CABE", COLOR_WARNING_BG, Color.WHITE, panelWidth, panelHeight);
         }
     }
 
@@ -463,6 +476,34 @@ public class BoardView extends JPanel {
         g2.drawString(text, tx, ty);
     }
 
+    /**
+     * Etiqueta corta debajo de la ficha fantasma ("ABIERTO", "COLOCA AQUI",
+     * "NO CABE"), centrada en la zona y sin invadir la banda de mensaje.
+     */
+    private static void paintCaptionPill(Graphics2D g2, Rectangle ghost, String text, Color background,
+            Color foreground, int panelWidth, int panelHeight) {
+        Font font = new Font("Segoe UI", Font.BOLD, 10);
+        g2.setFont(font);
+        FontMetrics fm = g2.getFontMetrics();
+        int textW = fm.stringWidth(text);
+        int pillW = textW + 16;
+        int pillH = 16;
+        int x = ghost.x + (ghost.width - pillW) / 2;
+        x = Math.max(2, Math.min(x, Math.max(2, panelWidth - 2 - pillW)));
+        int y = ghost.y + ghost.height + 5;
+        if (y + pillH > panelHeight - BOTTOM_BAND - 2) {
+            return;
+        }
+        g2.setColor(new Color(0, 0, 0, 80));
+        g2.fillRoundRect(x + 1, y + 1, pillW, pillH, pillH, pillH);
+        g2.setColor(background);
+        g2.fillRoundRect(x, y, pillW, pillH, pillH, pillH);
+        g2.setColor(foreground);
+        int tx = x + (pillW - textW) / 2;
+        int ty = y + (pillH - fm.getHeight()) / 2 + fm.getAscent();
+        g2.drawString(text, tx, ty);
+    }
+
     private static void paintBottomMessage(Graphics2D g2, int width, int height, String message,
             Color background, Color foreground) {
         Font font = new Font("Segoe UI", Font.BOLD, 14);
@@ -483,120 +524,157 @@ public class BoardView extends JPanel {
     }
 
     // ------------------------------------------------------------------
-    // Calculo de layout (ficha adaptativa + filas en serpentina)
+    // Calculo de layout (una sola fila horizontal recta y adaptativa)
     // ------------------------------------------------------------------
     static Layout computeLayout(int width, int height, int tileCount) {
         int n = Math.max(1, tileCount);
         int safeW = Math.max(1, width);
         int safeH = Math.max(1, height);
 
-        for (int step = 0; step <= 20; step++) {
-            double scale = 1.0 - step * 0.05;
-            int tw = Math.max(MIN_TILE_W, (int) Math.round(BASE_TILE_W * scale));
-            int th = Math.max(MIN_TILE_H, (int) Math.round(BASE_TILE_H * scale));
-            int gx = Math.max(2, (int) Math.round(BASE_GAP_X * scale));
-            int gy = Math.max(3, (int) Math.round(BASE_GAP_Y * scale));
-            int gutter = tw + END_ZONE_GAP;
-            int areaX = MARGIN + gutter;
-            int areaY = TOP_MARGIN;
-            int areaW = safeW - 2 * (MARGIN + gutter);
-            int areaH = safeH - TOP_MARGIN - BOTTOM_BAND;
-            if (areaW < tw || areaH < th) {
-                continue;
+        // Area util: todo el panel salvo el margen superior y la banda del mensaje inferior.
+        int topMargin = Math.min(TOP_MARGIN, Math.max(0, safeH / 20));
+        int bottomBand = Math.min(BOTTOM_BAND, Math.max(0, safeH / 3));
+        if (safeH - topMargin - bottomBand < 1) {
+            bottomBand = Math.max(0, safeH - topMargin - 1);
+        }
+        int usableH = Math.max(1, safeH - topMargin - bottomBand);
+        Rectangle chainArea = new Rectangle(0, topMargin, safeW, usableH);
+
+        int margin = Math.min(MARGIN, Math.max(4, safeW / 40));
+        int endPad = Math.min(END_ZONE_GAP, Math.max(2, safeW / 60));
+        int gap = gapForCount(n);
+
+        // (n + 2) * tileW + (n - 1) * gap + 2 * margin + 2 * endPad <= ancho
+        // El +2 de tileW reserva un gutter a cada lado del ancho de una ficha (zona de extremo).
+        int available = safeW - 2 * margin - 2 * endPad;
+        int tileW = solveTileW(available, n, gap);
+        if (tileW < MIN_TILE_W) {
+            gap = 1;
+            tileW = solveTileW(available, n, gap);
+            if (tileW < MIN_TILE_W) {
+                gap = 0;
+                tileW = solveTileW(available, n, gap);
             }
-            int colsMax = Math.max(1, (areaW + gx) / (tw + gx));
-            int maxRows = Math.max(1, (areaH + gy) / (th + gy));
-            int minRows = (n + colsMax - 1) / colsMax;
-            int rows = minRows;
-            if (rows > 1 && rows % 2 == 0) {
-                // Numero impar de filas: la serpentina siempre termina mirando a la derecha.
-                rows++;
+            if (tileW < MIN_TILE_W) {
+                // Paneles pequenos: reducir margenes laterales manteniendo gap >= 1 si se puede.
+                margin = Math.min(margin, 4);
+                endPad = Math.min(endPad, 4);
+                available = safeW - 2 * margin - 2 * endPad;
+                gap = 1;
+                tileW = solveTileW(available, n, gap);
+                if (tileW < ABS_MIN_TILE_W) {
+                    gap = 0;
+                    tileW = solveTileW(available, n, gap);
+                }
             }
-            if (rows > maxRows) {
-                continue;
-            }
-            int cols = (n + rows - 1) / rows;
-            if (cols > colsMax) {
-                cols = colsMax;
-            }
-            int actualRows = (n + cols - 1) / cols;
-            if (actualRows != rows) {
-                continue;
-            }
-            int blockH = rows * th + (rows - 1) * gy;
-            if (blockH > areaH) {
-                continue;
-            }
-            Rectangle chainArea = new Rectangle(areaX, areaY, areaW, areaH);
-            return new Layout(tw, th, gx, gy, cols, rows, n, chainArea);
+        }
+        if (tileW < 1) {
+            tileW = 1;
+            gap = 0;
+            margin = 0;
+            endPad = 0;
         }
 
-        // Ultimo recurso para paneles muy pequenos: tamano minimo y ajuste basico.
-        int tw = MIN_TILE_W;
-        int th = MIN_TILE_H;
-        int gx = 2;
-        int gy = 3;
-        int pad = Math.min(MARGIN, Math.max(0, safeW / 20));
-        int gutter = Math.min(tw + END_ZONE_GAP, Math.max(0, safeW / 4));
-        int areaX = pad + gutter;
-        int areaY = Math.min(TOP_MARGIN, Math.max(0, safeH / 20));
-        int areaW = Math.max(tw, safeW - areaX - pad - gutter);
-        int areaH = Math.max(th, safeH - areaY - Math.min(BOTTOM_BAND, Math.max(0, safeH / 5)));
-        int cols = Math.max(1, (areaW + gx) / (tw + gx));
-        int rows = Math.max(1, (n + cols - 1) / cols);
-        return new Layout(tw, th, gx, gy, cols, rows, n, new Rectangle(areaX, areaY, areaW, areaH));
+        int tileH = (int) Math.round(tileW * MAX_TILE_H / 72.0);
+        tileH = Math.max(MIN_TILE_H, Math.min(MAX_TILE_H, tileH));
+        if (tileH > usableH) {
+            tileH = Math.max(1, usableH);
+        }
+
+        int chainWidth = n * tileW + (n - 1) * gap;
+        int chainX = Math.max(0, (safeW - chainWidth) / 2);
+        int rowY = topMargin + Math.max(0, (usableH - tileH) / 2);
+
+        int groupH = LABEL_HEIGHT + LABEL_GAP + tileH;
+        int zoneY = rowY - LABEL_GAP - LABEL_HEIGHT;
+        int minZoneY = 2;
+        int maxZoneY = topMargin + usableH - groupH;
+        if (maxZoneY >= minZoneY) {
+            zoneY = Math.max(minZoneY, Math.min(zoneY, maxZoneY));
+        } else {
+            zoneY = Math.max(0, maxZoneY);
+        }
+
+        return new Layout(tileW, tileH, gap, n, margin, endPad, chainX, rowY, zoneY,
+                bottomBand, chainArea);
+    }
+
+    private static int gapForCount(int n) {
+        if (n <= 10) {
+            return 6;
+        }
+        if (n <= 18) {
+            return 3;
+        }
+        return 1;
+    }
+
+    private static int solveTileW(int available, int n, int gap) {
+        long gaps = (long) (n - 1) * gap;
+        double raw = (available - gaps) / (double) (n + 2);
+        int w = (int) Math.floor(raw);
+        return Math.min(MAX_TILE_W, w);
     }
 
     /**
-     * Resultado del calculo geometrico de la cadena para un tamano de panel.
+     * Resultado del calculo geometrico de la cadena para un tamano de panel:
+     * una sola fila horizontal recta, centrada en el area util, con zonas de
+     * extremo en los gutters izquierdo y derecho.
      */
     static final class Layout {
 
         final int tileW;
         final int tileH;
         final int gapX;
-        final int gapY;
-        final int cols;
-        final int rows;
         final int tileCount;
+        final int margin;
+        final int endZoneGap;
+        final int chainX;
+        final int rowY;
+        final int zoneY;
+        final int bottomBand;
         final Rectangle chainArea;
-        final int blockY;
 
-        Layout(int tileW, int tileH, int gapX, int gapY, int cols, int rows, int tileCount, Rectangle chainArea) {
+        Layout(int tileW, int tileH, int gapX, int tileCount, int margin, int endZoneGap,
+                int chainX, int rowY, int zoneY, int bottomBand, Rectangle chainArea) {
             this.tileW = tileW;
             this.tileH = tileH;
             this.gapX = gapX;
-            this.gapY = gapY;
-            this.cols = cols;
-            this.rows = rows;
             this.tileCount = tileCount;
+            this.margin = margin;
+            this.endZoneGap = endZoneGap;
+            this.chainX = chainX;
+            this.rowY = rowY;
+            this.zoneY = zoneY;
+            this.bottomBand = bottomBand;
             this.chainArea = chainArea;
-            int blockH = rows * tileH + (rows - 1) * gapY;
-            this.blockY = chainArea.y + Math.max(0, (chainArea.height - blockH) / 2);
         }
 
-        int rowCount(int row) {
-            if (row < 0 || row >= rows) {
-                return 0;
-            }
-            return Math.max(0, Math.min(cols, tileCount - row * cols));
+        int chainWidth() {
+            return tileCount * tileW + Math.max(0, tileCount - 1) * gapX;
         }
 
         /**
          * Rectangulo de la ficha con indice {@code index} en la cadena
-         * (0 = extremo izquierdo). Las filas pares van de izquierda a derecha
-         * y las impares de derecha a izquierda (serpentina).
+         * (0 = extremo izquierdo). Todas comparten la misma {@code y} y alto.
          */
         Rectangle tileBounds(int index) {
-            int row = index / cols;
-            int posInRow = index % cols;
-            int countInRow = rowCount(row);
-            int rowWidth = countInRow * tileW + Math.max(0, countInRow - 1) * gapX;
-            int rowX = chainArea.x + Math.max(0, (chainArea.width - rowWidth) / 2);
-            int rowY = blockY + row * (tileH + gapY);
-            int visualCol = (row % 2 == 0) ? posInRow : (countInRow - 1 - posInRow);
-            int x = rowX + visualCol * (tileW + gapX);
+            int x = chainX + index * (tileW + gapX);
             return new Rectangle(x, rowY, tileW, tileH);
+        }
+
+        Rectangle leftZoneBounds() {
+            return zoneBounds(true);
+        }
+
+        Rectangle rightZoneBounds() {
+            return zoneBounds(false);
+        }
+
+        private Rectangle zoneBounds(boolean left) {
+            int groupH = LABEL_HEIGHT + LABEL_GAP + tileH;
+            int x = left ? chainX - endZoneGap - tileW : chainX + chainWidth() + endZoneGap;
+            return new Rectangle(x, zoneY, tileW, groupH);
         }
     }
 }

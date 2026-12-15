@@ -44,6 +44,10 @@ public class BoardViewSelfTest {
         run("BoardView: render de tablero vacio (sin/con seleccion, input deshabilitado)", BoardViewSelfTest::testRenderVacio);
         run("BoardView: render con fichas y seleccion (izq, der, ambas, ninguna)", BoardViewSelfTest::testRenderConFichas);
         run("BoardView: render cadena larga (13 y 28 fichas) y layout valido", BoardViewSelfTest::testRenderCadenaLarga);
+        run("BoardView: layout de fila unica en paneles y cantidades (matriz)", BoardViewSelfTest::testLayoutFilaUnicaMatriz);
+        run("BoardView: regresion 28 fichas en fila unica con extremos visibles", BoardViewSelfTest::testRegresion28Fichas);
+        run("BoardView: render 28 fichas con seleccion usa verde en el extremo jugable", BoardViewSelfTest::testRender28SeleccionVerde);
+        run("BoardView: ghostValues orienta la cara que conecta", BoardViewSelfTest::testGhostValues);
         run("BoardController: resolveSide con tablero vacio", BoardViewSelfTest::testResolveSideVacio);
         run("BoardController: resolveSide con un solo extremo valido", BoardViewSelfTest::testResolveSideUnExtremo);
         run("BoardController: resolveSide con ambas o ninguna (mitades y limite)", BoardViewSelfTest::testResolveSideMitades);
@@ -202,23 +206,108 @@ public class BoardViewSelfTest {
         check(countDistinctColors(img) > 40, context + ": la imagen deberia tener variedad de colores");
     }
 
+    private static final int MAX_TILE_W = 76;
+    private static final int MAX_TILE_H = 38;
+    private static final int MIN_TILE_H = 12;
+    private static final int BOTTOM_BAND = 38;
+
     private static void assertLayoutValid(int width, int height, int count) {
         BoardView.Layout layout = BoardView.computeLayout(width, height, count);
         String ctx = width + "x" + height + " con " + count + " fichas";
-        check(layout.tileW >= 30 && layout.tileH >= 18, ctx + ": tamano minimo de ficha respetado (" + layout.tileW + "x" + layout.tileH + ")");
-        check(layout.tileW <= 72 && layout.tileH <= 38, ctx + ": tamano maximo de ficha respetado");
-        check(layout.rows % 2 == 1, ctx + ": numero impar de filas para que la serpentina termine a la derecha");
+        eqInt(count, layout.tileCount, ctx + ": tileCount");
+        check(layout.tileW > 0 && layout.tileW <= MAX_TILE_W,
+                ctx + ": ancho de ficha dentro de limites (" + layout.tileW + ")");
+        check(layout.tileH >= MIN_TILE_H && layout.tileH <= MAX_TILE_H,
+                ctx + ": alto de ficha dentro de limites (" + layout.tileH + ")");
+        if (width >= 880 && count == 28) {
+            check(layout.tileW >= 24, ctx + ": 28 fichas a 880 deben conservar ancho legible (" + layout.tileW + ")");
+        }
+        if (width >= 600) {
+            check(layout.tileW >= 12, ctx + ": ancho minimo razonable en panel normal (" + layout.tileW + ")");
+        }
+        check(layout.gapX >= 1, ctx + ": gap horizontal >= 1 px (" + layout.gapX + ")");
+        check(layout.chainArea != null, ctx + ": chainArea definida");
+        check(layout.chainArea.y + layout.chainArea.height <= height - BOTTOM_BAND,
+                ctx + ": el area util debe quedar fuera de la banda de mensaje");
+
         List<Rectangle> rects = new ArrayList<>();
+        int firstY = -1;
+        int prevRight = -1;
         for (int i = 0; i < count; i++) {
             Rectangle r = layout.tileBounds(i);
             check(r.width == layout.tileW && r.height == layout.tileH, ctx + ": dimensiones de ficha[" + i + "]");
-            check(r.x >= 0 && r.y >= 0 && r.x + r.width <= width && r.y + r.height <= height,
-                    ctx + ": ficha[" + i + "] fuera del panel: " + r);
+            if (i == 0) {
+                firstY = r.y;
+            } else {
+                check(r.y == firstY, ctx + ": todas las fichas deben estar en la misma fila (y=" + r.y + ", esperado " + firstY + ")");
+                check(r.x > rects.get(i - 1).x, ctx + ": x estrictamente creciente en orden de indice");
+                check(r.x >= prevRight + layout.gapX,
+                        ctx + ": ficha[" + i + "] debe ir a la derecha con gap (x=" + r.x + ", prevRight=" + prevRight + ")");
+            }
+            check(r.x >= 0 && r.x + r.width <= width && r.y >= 0 && r.y + r.height <= height - BOTTOM_BAND,
+                    ctx + ": ficha[" + i + "] fuera del area util del panel: " + r);
+            check(r.x >= layout.chainArea.x && r.x + r.width <= layout.chainArea.x + layout.chainArea.width
+                    && r.y >= layout.chainArea.y && r.y + r.height <= layout.chainArea.y + layout.chainArea.height,
+                    ctx + ": ficha[" + i + "] fuera de chainArea: " + r);
             for (Rectangle prev : rects) {
                 check(!r.intersects(prev), ctx + ": ficha[" + i + "] se solapa con " + prev + ": " + r);
             }
             rects.add(r);
+            prevRight = r.x + r.width;
         }
+
+        Rectangle first = rects.get(0);
+        Rectangle last = rects.get(count - 1);
+
+        // Centrado horizontal y vertical de la cadena en el area util
+        int leftSpace = first.x - layout.chainArea.x;
+        int rightSpace = (layout.chainArea.x + layout.chainArea.width) - (last.x + last.width);
+        check(Math.abs(leftSpace - rightSpace) <= 2,
+                ctx + ": cadena centrada horizontalmente (izq=" + leftSpace + ", der=" + rightSpace + ")");
+        double chainCenterY = first.y + first.height / 2.0;
+        double areaCenterY = layout.chainArea.y + layout.chainArea.height / 2.0;
+        check(Math.abs(chainCenterY - areaCenterY) <= 2.0,
+                ctx + ": cadena centrada verticalmente (cadena=" + chainCenterY + ", area=" + areaCenterY + ")");
+
+        // Zonas de extremo: fuera de la cadena, dentro del panel y sin solaparse con fichas
+        Rectangle leftZone = layout.leftZoneBounds();
+        Rectangle rightZone = layout.rightZoneBounds();
+        check(leftZone != null && rightZone != null, ctx + ": zonas de extremo definidas");
+        check(leftZone.x + leftZone.width <= first.x,
+                ctx + ": zona izquierda debe quedar a la izquierda de la primera ficha (zone=" + leftZone + ", first=" + first + ")");
+        check(rightZone.x >= last.x + last.width,
+                ctx + ": zona derecha debe quedar a la derecha de la ultima ficha (zone=" + rightZone + ", last=" + last + ")");
+        check(leftZone.x >= 0 && leftZone.width > 0 && rightZone.x + rightZone.width <= width && rightZone.width > 0,
+                ctx + ": zonas dentro del panel horizontalmente");
+        check(leftZone.y >= 0 && leftZone.y + leftZone.height <= height - BOTTOM_BAND
+                && rightZone.y >= 0 && rightZone.y + rightZone.height <= height - BOTTOM_BAND,
+                ctx + ": zonas dentro del area util verticalmente");
+        check(leftZone.x + leftZone.width / 2 < width / 2 && rightZone.x + rightZone.width / 2 >= width / 2,
+                ctx + ": zonas en sus mitades izquierda/derecha");
+        for (Rectangle r : rects) {
+            check(!leftZone.intersects(r), ctx + ": zona izquierda se solapa con ficha " + r);
+            check(!rightZone.intersects(r), ctx + ": zona derecha se solapa con ficha " + r);
+        }
+    }
+
+    private static int countGreenishIn(BufferedImage img, Rectangle region) {
+        int x0 = Math.max(0, region.x);
+        int y0 = Math.max(0, region.y);
+        int x1 = Math.min(img.getWidth(), region.x + region.width);
+        int y1 = Math.min(img.getHeight(), region.y + region.height);
+        int count = 0;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                int rgb = img.getRGB(x, y);
+                int r = (rgb >> 16) & 0xFF;
+                int g = (rgb >> 8) & 0xFF;
+                int b = rgb & 0xFF;
+                if (g >= 90 && g > r + 20 && g > b + 10) {
+                    count++;
+                }
+            }
+        }
+        return count;
     }
 
     private static List<BoardSide> dispatchClick(BoardComponent component, int x, int y, int button) throws Exception {
@@ -435,6 +524,181 @@ public class BoardViewSelfTest {
         BufferedImage small = render(view, 480, 240);
         check(countOpaque(small) > 480 * 240 * 9 / 10, "panel 480x240 debe quedar pintado");
         check(countDistinctColors(small) > 40, "panel 480x240 debe tener variedad de colores");
+    }
+
+    private static void testLayoutFilaUnicaMatriz() {
+        int[][] paneles = {{880, 420}, {880, 430}, {630, 300}};
+        int[] cantidades = {1, 2, 4, 10, 13, 20, 28};
+        for (int[] panel : paneles) {
+            for (int n : cantidades) {
+                assertLayoutValid(panel[0], panel[1], n);
+            }
+        }
+        // 28 fichas a 880 de ancho: cabe con ancho legible y sin solapes
+        for (int h : new int[]{420, 430}) {
+            BoardView.Layout layout = BoardView.computeLayout(880, h, 28);
+            check(layout.tileW >= 24, "28 fichas a 880x" + h + " deben tener tileW >= 24 (tileW=" + layout.tileW + ")");
+            check(layout.tileH <= MAX_TILE_H, "28 fichas a 880x" + h + ": tileH maximo");
+            Rectangle first = layout.tileBounds(0);
+            Rectangle last = layout.tileBounds(27);
+            check(last.x + last.width <= 880, "28 fichas a 880x" + h + " deben caber en el ancho");
+            check(first.y + first.height <= h - BOTTOM_BAND, "28 fichas a 880x" + h + " fuera de la banda de mensaje");
+        }
+        // 28 fichas en 630x300: todo dentro del panel y sin solapes
+        BoardView.Layout small = BoardView.computeLayout(630, 300, 28);
+        Rectangle lastSmall = small.tileBounds(27);
+        Rectangle rightZone = small.rightZoneBounds();
+        check(lastSmall.x + lastSmall.width <= 630 && rightZone.x + rightZone.width <= 630,
+                "630x300 con 28 fichas: cadena y zona derecha dentro del panel");
+        check(small.tileW >= 12, "630x300 con 28 fichas: tileW minimo razonable (" + small.tileW + ")");
+    }
+
+    private static void testRegresion28Fichas() throws Exception {
+        BoardView.Layout layout = BoardView.computeLayout(880, 420, 28);
+        eqInt(28, layout.tileCount, "28 fichas en el layout");
+        check(layout.tileW >= 24 && layout.tileW <= MAX_TILE_W, "tileW legible para 28 fichas (" + layout.tileW + ")");
+        check(layout.tileH <= MAX_TILE_H, "tileH maximo para 28 fichas");
+
+        List<Rectangle> rects = new ArrayList<>();
+        int y = -1;
+        int prevRight = -1;
+        for (int i = 0; i < 28; i++) {
+            Rectangle r = layout.tileBounds(i);
+            eqInt(layout.tileW, r.width, "ficha[" + i + "] ancho");
+            eqInt(layout.tileH, r.height, "ficha[" + i + "] alto");
+            if (i == 0) {
+                y = r.y;
+            } else {
+                eqInt(y, r.y, "ficha[" + i + "] debe compartir la misma y (una sola fila)");
+                check(r.x >= prevRight + 1, "ficha[" + i + "] debe estar a la derecha sin solaparse (x=" + r.x + ", prevRight=" + prevRight + ")");
+            }
+            check(r.x >= 0 && r.x + r.width <= 880, "ficha[" + i + "] dentro del ancho");
+            check(r.y >= 0 && r.y + r.height <= 420 - BOTTOM_BAND, "ficha[" + i + "] fuera de la banda de mensaje");
+            for (Rectangle prev : rects) {
+                check(!r.intersects(prev), "ficha[" + i + "] no debe solaparse con " + prev);
+            }
+            rects.add(r);
+            prevRight = r.x + r.width;
+        }
+        eqInt(28, rects.size(), "28 rectangulos de ficha");
+
+        // Extremos visibles: zonas fuera de la cadena y dentro del panel
+        Rectangle first = rects.get(0);
+        Rectangle last = rects.get(27);
+        Rectangle leftZone = layout.leftZoneBounds();
+        Rectangle rightZone = layout.rightZoneBounds();
+        check(leftZone.x + leftZone.width <= first.x, "zona izquierda visible fuera de la cadena");
+        check(rightZone.x >= last.x + last.width, "zona derecha visible fuera de la cadena");
+        check(leftZone.x >= 0 && rightZone.x + rightZone.width <= 880, "zonas de extremo dentro del panel");
+        int leftSpace = first.x;
+        int rightSpace = 880 - (last.x + last.width);
+        check(Math.abs(leftSpace - rightSpace) <= 2, "cadena de 28 centrada horizontalmente");
+
+        // La cadena real de dominio tambien se renderiza completa en una fila
+        Board board = Board.getInstance();
+        buildLongChain(board, 28);
+        eqInt(28, board.getTiles().size(), "cadena de dominio con 28 fichas");
+        BoardModel model = new BoardModel(board);
+        BoardView view = new BoardView(model);
+        BufferedImage neutral = render(view, 880, 420);
+        assertPainted(neutral, 880, 420, "regresion 28 fichas neutral");
+    }
+
+    private static void testRender28SeleccionVerde() throws Exception {
+        Board board = Board.getInstance();
+        buildLongChain(board, 28);
+        int left = board.getLeftEndValue();   // 0
+        int right = board.getRightEndValue(); // 6
+        BoardModel model = new BoardModel(board);
+        BoardView view = new BoardView(model);
+        BoardView.Layout layout = BoardView.computeLayout(880, 420, 28);
+        Rectangle leftZone = layout.leftZoneBounds();
+        Rectangle rightZone = layout.rightZoneBounds();
+
+        model.setSelectedTile(null);
+        BufferedImage neutral = render(view, 880, 420);
+        assertPainted(neutral, 880, 420, "28 fichas neutral");
+        int greenNeutral = countGreenish(neutral);
+
+        // Ficha que solo cabe a la derecha: extremo derecho verde, izquierdo rojo con X
+        Tile soloDerecha = tile(610, right, 3);
+        check(!model.canPlaceLeft(soloDerecha) && model.canPlaceRight(soloDerecha), "ficha de prueba solo cabe a la derecha");
+        model.setSelectedTile(soloDerecha);
+        BufferedImage rightImg = render(view, 880, 420);
+        assertPainted(rightImg, 880, 420, "28 fichas con seleccion solo derecha");
+        int greenRight = countGreenishIn(rightImg, rightZone);
+        int greenLeft = countGreenishIn(rightImg, leftZone);
+        check(greenRight >= 60, "zona derecha jugable debe tener verde visible (verde=" + greenRight + ")");
+        check(greenLeft < greenRight, "zona izquierda no jugable no debe verse verde como la derecha (" + greenLeft + " vs " + greenRight + ")");
+        check(countGreenish(rightImg) > greenNeutral + 60, "render 28 con seleccion derecha debe aumentar el verde");
+
+        // Ficha que cabe en ambos extremos: ambas zonas verdes
+        Tile ambas = tile(611, left, right);
+        check(model.canPlaceLeft(ambas) && model.canPlaceRight(ambas), "ficha de prueba cabe en ambos extremos");
+        model.setSelectedTile(ambas);
+        BufferedImage bothImg = render(view, 880, 420);
+        assertPainted(bothImg, 880, 420, "28 fichas con seleccion ambas");
+        check(countGreenishIn(bothImg, leftZone) >= 60,
+                "zona izquierda jugable debe tener verde visible (" + countGreenishIn(bothImg, leftZone) + ")");
+        check(countGreenishIn(bothImg, rightZone) >= 60,
+                "zona derecha jugable debe tener verde visible (" + countGreenishIn(bothImg, rightZone) + ")");
+
+        // Ficha que no cabe en ningun extremo: ambas zonas rojas con X
+        Tile ninguna = tile(612, 3, 4);
+        check(!model.canPlaceLeft(ninguna) && !model.canPlaceRight(ninguna), "ficha de prueba no cabe");
+        model.setSelectedTile(ninguna);
+        BufferedImage noneImg = render(view, 880, 420);
+        assertPainted(noneImg, 880, 420, "28 fichas con seleccion ninguna");
+        check(countGreenishIn(noneImg, leftZone) < countGreenishIn(bothImg, leftZone)
+                && countGreenishIn(noneImg, rightZone) < countGreenishIn(bothImg, rightZone),
+                "sin extremos jugables no debe haber verde en las zonas");
+        eqInt(left, board.getLeftEndValue(), "el render no cambia el extremo izquierdo");
+        eqInt(right, board.getRightEndValue(), "el render no cambia el extremo derecho");
+    }
+
+    private static void testGhostValues() {
+        Tile t = tile(950, 2, 5); // primera cara 2, segunda 5
+        // Extremo izquierdo abierto en 5: la cara 5 (segunda) debe quedar a la derecha de la fantasma.
+        int[] left = BoardView.ghostValues(t, true, 5, false);
+        eqInt(2, left[0], "fantasma izquierda: cara exterior");
+        eqInt(5, left[1], "fantasma izquierda: cara que conecta a la derecha");
+        // Extremo derecho abierto en 2: la cara 2 (primera) debe quedar a la izquierda de la fantasma.
+        int[] right = BoardView.ghostValues(t, false, 2, false);
+        eqInt(2, right[0], "fantasma derecha: cara que conecta a la izquierda");
+        eqInt(5, right[1], "fantasma derecha: cara exterior");
+        // Tablero vacio: conserva el orden original
+        int[] empty = BoardView.ghostValues(t, true, -1, true);
+        eqInt(2, empty[0], "fantasma tablero vacio: primera cara");
+        eqInt(5, empty[1], "fantasma tablero vacio: segunda cara");
+    }
+
+    private static void testClicEnZonasExtremo() throws Exception {
+        Board board = Board.getInstance();
+        buildBaseChain(board); // extremos abiertos 2 y 5
+        BoardComponent component = new BoardComponent();
+        component.setBoard(board);
+        component.setSelectedTile(tile(960, 2, 5)); // cabe en ambos
+
+        BoardView.Layout layout4 = BoardView.computeLayout(W, H, 4);
+        Rectangle lz4 = layout4.leftZoneBounds();
+        Rectangle rz4 = layout4.rightZoneBounds();
+        eq(BoardSide.LEFT, only(dispatchClick(component, lz4.x + lz4.width / 2, lz4.y + lz4.height / 2, MouseEvent.BUTTON1)),
+                "clic en la zona izquierda dibujada emite LEFT");
+        eq(BoardSide.RIGHT, only(dispatchClick(component, rz4.x + rz4.width / 2, rz4.y + rz4.height / 2, MouseEvent.BUTTON1)),
+                "clic en la zona derecha dibujada emite RIGHT");
+
+        // Cadena larga de 28: las zonas siguen en sus mitades correctas
+        buildLongChain(board, 28); // extremos abiertos 0 y 6
+        component.setSelectedTile(tile(961, 0, 6));
+        BoardView.Layout layout28 = BoardView.computeLayout(W, H, 28);
+        Rectangle lz = layout28.leftZoneBounds();
+        Rectangle rz = layout28.rightZoneBounds();
+        check(lz.x + lz.width / 2 < W / 2, "zona izquierda de 28 fichas en la mitad izquierda");
+        check(rz.x + rz.width / 2 >= W / 2, "zona derecha de 28 fichas en la mitad derecha");
+        eq(BoardSide.LEFT, only(dispatchClick(component, lz.x + lz.width / 2, lz.y + lz.height / 2, MouseEvent.BUTTON1)),
+                "28 fichas: clic en zona izquierda emite LEFT");
+        eq(BoardSide.RIGHT, only(dispatchClick(component, rz.x + rz.width / 2, rz.y + rz.height / 2, MouseEvent.BUTTON1)),
+                "28 fichas: clic en zona derecha emite RIGHT");
     }
 
     // ------------------------------------------------------------------
