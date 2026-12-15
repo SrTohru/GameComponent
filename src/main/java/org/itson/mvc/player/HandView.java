@@ -21,6 +21,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.ScrollPaneConstants;
 import org.itson.domaincomponent.domain.Tile;
+import org.itson.mvc.tile.TileComponent;
 import org.itson.mvc.tile.TileView;
 
 /**
@@ -48,7 +49,7 @@ public class HandView extends JPanel {
     private final JPanel tilesPanel;
     private final JLabel emptyLabel;
     private final JScrollPane scrollPane;
-    private final List<TileView> tileViews = new ArrayList<>();
+    private final List<TileComponent> tileComponents = new ArrayList<>();
     private final List<Tile> renderedTiles = new ArrayList<>();
 
     private Runnable onTileViewsChanged;
@@ -110,9 +111,18 @@ public class HandView extends JPanel {
         return model;
     }
 
-    /** Lista no modificable de las TileView actuales. */
+    /** Lista no modificable de las TileView actuales (vistas de cada TileComponent). */
     public List<TileView> getTileViews() {
-        return Collections.unmodifiableList(new ArrayList<>(tileViews));
+        List<TileView> views = new ArrayList<>();
+        for (TileComponent component : tileComponents) {
+            views.add(component.getTileView());
+        }
+        return Collections.unmodifiableList(views);
+    }
+
+    /** Lista no modificable de los TileComponent (Model/View/Controller) de la mano. */
+    public List<TileComponent> getTileComponents() {
+        return Collections.unmodifiableList(new ArrayList<>(tileComponents));
     }
 
     /**
@@ -173,18 +183,18 @@ public class HandView extends JPanel {
 
     private void rebuildTiles(List<Tile> tiles) {
         tilesPanel.removeAll();
-        tileViews.clear();
+        tileComponents.clear();
         renderedTiles.clear();
         renderedTiles.addAll(tiles);
         if (tiles.isEmpty()) {
             tilesPanel.add(emptyLabel);
         } else {
             for (Tile tile : tiles) {
-                TileView view = new TileView(tile);
-                view.setVertical(true);
-                view.setSelected(false);
-                tileViews.add(view);
-                tilesPanel.add(view);
+                TileComponent component = new TileComponent(tile);
+                component.setVertical(true);
+                component.setSelected(false);
+                tileComponents.add(component);
+                tilesPanel.add(component.getTileView());
             }
         }
         tilesPanel.revalidate();
@@ -193,11 +203,11 @@ public class HandView extends JPanel {
 
     private void updateSelection() {
         Tile selected = model.getSelectedTile();
-        for (TileView view : tileViews) {
-            Tile t = view.getTile();
+        for (TileComponent component : tileComponents) {
+            Tile t = component.getTile();
             boolean match = t != null && selected != null
                     && Objects.equals(t.getId(), selected.getId());
-            view.setSelected(match);
+            component.setSelected(match);
         }
     }
 

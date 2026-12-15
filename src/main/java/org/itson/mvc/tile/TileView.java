@@ -4,7 +4,6 @@ import java.awt.Dimension;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
-import java.util.function.Consumer;
 import javax.swing.JPanel;
 import org.itson.domaincomponent.domain.Tile;
 
@@ -21,63 +20,24 @@ public class TileView extends JPanel {
     private static final Dimension HORIZONTAL_SIZE = new Dimension(92, 56);
 
     private final TileModel model;
-    /**
-     * Solo se usa desde el constructor legado TileView(Tile); la vista MVC
-     * creada con TileView(TileModel) no registra ningun listener.
-     */
-    private TileController legacyController;
 
     public TileView(TileModel model) {
         this.model = model;
         setOpaque(false);
     }
 
-    /**
-     * Constructor legado solo para compatibilidad temporal con HandView (fuera
-     * de este modulo). La ruta MVC obligatoria es TileView(TileModel) junto con
-     * TileController/TileComponent; este constructor se eliminara cuando
-     * HandView migre a TileComponent.
-     *
-     * @deprecated usar {@link #TileView(TileModel)}.
-     */
-    @Deprecated
-    public TileView(Tile tile) {
-        this(new TileModel(tile));
-        this.legacyController = new TileController(this.model, this);
-    }
-
     public TileModel getModel() {
         return model;
     }
 
-    /**
-     * @deprecated usar {@code getModel().getTile()} o {@code TileComponent.getTile()}.
-     */
-    @Deprecated
+    /** Atajo de lectura del modelo para consumidores de la vista (no modifica estado). */
     public Tile getTile() {
         return model == null ? null : model.getTile();
     }
 
-    /**
-     * @deprecated usar {@code getModel().setSelected(...)} / {@code TileComponent.setSelected(...)}.
-     */
-    @Deprecated
-    public void setSelected(boolean selected) {
-        if (model != null) {
-            model.setSelected(selected);
-        }
-        refresh();
-    }
-
-    /**
-     * @deprecated usar {@code TileController.setOnClickListener(...)} o
-     * {@code TileComponent.setOnClickListener(...)}.
-     */
-    @Deprecated
-    public void setOnClickListener(Consumer<Tile> listener) {
-        if (legacyController != null) {
-            legacyController.setOnClickListener(listener);
-        }
+    /** Atajo de lectura del modelo para consumidores de la vista. */
+    public boolean isSelected() {
+        return model != null && model.isSelected();
     }
 
     public void refresh() {
