@@ -1,174 +1,129 @@
 package org.itson.game;
 
-import java.util.logging.Level;
-import java.util.logging.Logger;
-import javax.swing.JOptionPane;
+import java.util.ArrayList;
+import java.util.List;
+import org.itson.domaincomponent.domain.Board;
+import org.itson.domaincomponent.domain.Match;
 import org.itson.domaincomponent.domain.Player;
+import org.itson.domaincomponent.domain.Pool;
 import org.itson.domaincomponent.domain.Tile;
-import org.itson.domaincomponent.exceptions.PoolException;
-import org.itson.events.BoardEvents;
-import org.itson.events.PlayerEvents;
-import org.itson.events.PoolEvents;
-import org.itson.events.TileEvents;
-import org.itson.mvc.Match.MatchComponent;
-import org.itson.mvc.Pool.PoolView;
-import org.itson.mvc.board.BoardView;
-import org.itson.mvc.player.PlayerView;
-import org.itson.mvc.tile.TileComponent;
-import org.itson.interfaces.MatchObserver;
+import org.itson.domaincomponent.enums.BoardSide;
+import org.itson.domaincomponent.exceptions.MatchException;
 
-public class MatchGame implements MatchObserver {
-    
-    public MatchComponent matchesComponent;
-    private TileComponent playerTileSelected;
-    private Player player;
-    
-    public MatchGame(Player player) {
-        this.player = player;
-        this.matchesComponent = new MatchComponent();
-    }
-     
-    public boolean hasTileSelected() {
-        return playerTileSelected != null;
-    }
-    
-    public void buildGame() throws PoolException {
-        this.matchesComponent.buildGame();
-    }
-    
-    public int getTilesSize() {
-        return matchesComponent.getTilesSize();
-    }
-    
-    @Override
-    public void eventOnPoolUpdate(PoolEvents evt) {
-        if (PoolEvents.LEFT_CLICK_ON_POOL_EVENT.equals(evt)) {
-            getTileFromPoolEvent();
-        }
-    }
-    
-@Override
-public void eventOnBoardUpdate(BoardEvents evt) {
-    if (BoardEvents.LEFT_CLICK_ON_BOARD_EVENT.equals(evt)) {
-        if (hasTileSelected()) {
-            if (canPlaceTileOnBoard(playerTileSelected)) {
-                JOptionPane.showMessageDialog(null, "Has puesto la ficha: " + playerTileSelected.getTile().getId());
-                addTileToBoardList(getTileFromPlayer(playerTileSelected));
-                playerTileSelected = null;
-            } else {
-                JOptionPane.showMessageDialog(null, "No puedes colocar esa ficha en esa posición.");
-            }
-        } else {
-            JOptionPane.showMessageDialog(null, "You have to select a tile to set it on the board");
-        }
-    }
-}
+/**
+ * Orquestador entre la UI y el dominio (esqueleto inicial; la feature match-flow lo completa).
+ */
+public class MatchGame {
 
-// Método para verificar si se puede colocar la ficha en el tablero
-private boolean canPlaceTileOnBoard(TileComponent tile) {
-    if (matchesComponent.getBoardComponent().getBoardController().canPlaceTile(tile)) {
-        return true;
-    } else {
-        return false;
-    }
-}
-    
-    @Override
-    public void eventOnPlayerUpdate(PlayerEvents evt) {
-        if (PlayerEvents.LEFT_CLICK_ON_PLAYER_EVENT.equals(evt)) {
-            
-            JOptionPane.showMessageDialog(null, "You clicked on a incorrect place or tile");
+    private final Match match;
+    private final Player[] players;
+    private final List<PlayerProfile> profiles;
+    private Tile selectedTile;
+    private String statusMessage = "";
+
+    public MatchGame(List<PlayerProfile> profiles, int tilesPerPlayer) {
+        this.profiles = new ArrayList<>(profiles);
+        this.players = new Player[this.profiles.size()];
+        for (int i = 0; i < players.length; i++) {
+            players[i] = new Player(this.profiles.get(i).getName());
         }
-    }
-    
-    @Override
-    public void eventOnPlayerClickedTile(PlayerEvents evt, TileComponent tile) {
-        if (tile != null) {
-            this.playerTileSelected = tile;
-            JOptionPane.showMessageDialog(null, "Seleccionaste una ficha " + tile.getTile().getId());
-        } else {
-            JOptionPane.showMessageDialog(null, "Hubo un error y la tile fue nula");
-        }
-    }
-    
-    public void getTileFromPoolEvent() {
+        this.match = new Match(players, Board.getInstance(), Pool.getInstance(), tilesPerPlayer);
         try {
-            TileComponent tile = getTileFromPool();
-            addTileToPlayerList(tile);
-        } catch (PoolException ex) {
-            Logger.getLogger(MatchGame.class.getName()).log(Level.SEVERE, null, ex);
+            match.startMatch();
+        } catch (MatchException ex) {
+            throw new IllegalStateException(ex.getMessage(), ex);
         }
     }
-    
-  
 
-    //Suscripcion a los eventos
-    public void suscribeToBoardView() {
-        this.matchesComponent.suscribeToBoard(this);
-    }
-    
-    public void suscribeToPoolView() {
-        this.matchesComponent.suscribeToPool(this);
-    }
-    
-    public void suscribeToPlayerView() {
-        this.matchesComponent.suscribeToPlayer(this);
+    public Match getMatch() {
+        return match;
     }
 
-    /*public void suscribeToTileView(){
-        this.matchesComponent.suscribeToTileView(this);
-    }*/
+    public Player[] getPlayers() {
+        return players;
+    }
 
- /*public void buildGame(){
-        this.matchesComponent.buildGame();
-    }*/
-    //Metodos generales
-    public TileComponent getTileFromPool() throws PoolException {
-        return matchesComponent.getTileFromPool();
+    public List<PlayerProfile> getProfiles() {
+        return profiles;
     }
-    
-    public TileComponent getTileFromPlayer(TileComponent tile) {
-        return matchesComponent.getTileSelected(tile);
+
+    public PlayerProfile getProfile(Player player) {
+        for (int i = 0; i < players.length; i++) {
+            if (players[i] == player) {
+                return profiles.get(i);
+            }
+        }
+        return null;
     }
-    
-    public Player[] getPlayersOnGame() {
-        return this.matchesComponent.getPlayersOnGame();
+
+    public void selectTile(Tile tile) {
+        this.selectedTile = tile;
     }
-    
-    public void addTileToPlayerList(TileComponent tile) {
-        this.matchesComponent.addTileToPlayer(tile);
-        this.matchesComponent.getPlayerComponent().getPlayerView().refresh();
-        //JOptionPane.showMessageDialog(null, tile.getFirstFace().getValue() + ":" + tile.getSecondFace().getValue());
+
+    public Tile getSelectedTile() {
+        return selectedTile;
     }
-    
-    public void addTileToBoardList(TileComponent tile) {
-        this.matchesComponent.addTileToBoard(tile);
-        this.matchesComponent.getBoardComponent().getBoardView().refresh();
+
+    public boolean playSelected(BoardSide side) {
+        Player current = match.getCurrentPlayer();
+        if (current == null || selectedTile == null) {
+            statusMessage = "Selecciona una ficha primero.";
+            return false;
+        }
+        try {
+            match.playTile(current, selectedTile, side);
+            selectedTile = null;
+            return true;
+        } catch (MatchException ex) {
+            statusMessage = ex.getMessage();
+            return false;
+        }
     }
-    
-    public void createDominoTiles() throws PoolException {
-        this.matchesComponent.createDominoTiles();
+
+    public boolean draw() {
+        Player current = match.getCurrentPlayer();
+        if (current == null) {
+            return false;
+        }
+        try {
+            Tile drawn = match.drawTile(current);
+            statusMessage = "Comiste la ficha " + drawn;
+            return true;
+        } catch (MatchException ex) {
+            statusMessage = ex.getMessage();
+            return false;
+        }
     }
-    
-    public Boolean getTurn() {
-        return matchesComponent.getTurn();
+
+    public boolean pass() {
+        try {
+            match.passTurn();
+            return true;
+        } catch (MatchException ex) {
+            statusMessage = ex.getMessage();
+            return false;
+        }
     }
-    
-    public BoardView getBoardView() {
-        return matchesComponent.getBoardComponent().getBoardView();
-        
+
+    public boolean canDraw() {
+        Player current = match.getCurrentPlayer();
+        return current != null && match.canDraw(current);
     }
-    
-    public PoolView getPoolView() {
-        return matchesComponent.getPoolComponent().getView();
+
+    public boolean canPass() {
+        Player current = match.getCurrentPlayer();
+        return current != null && match.canPass(current);
     }
-    
-    public PlayerView getPlayerView() {
-        return matchesComponent.getPlayerComponent().getPlayerView();
+
+    public boolean isFinished() {
+        return match.isFinished();
     }
-    
-    public TileComponent getTileComponent() {
-        return matchesComponent.getTileComponent();
+
+    public String getStatusMessage() {
+        return statusMessage;
     }
-    
+
+    public void setStatusMessage(String statusMessage) {
+        this.statusMessage = statusMessage;
+    }
 }

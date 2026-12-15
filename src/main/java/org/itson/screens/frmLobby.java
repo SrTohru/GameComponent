@@ -4,9 +4,6 @@
  */
 package org.itson.screens;
 
-import org.itson.classes.Lobby;
-import org.itson.classes.DomainMatch;
-import org.itson.domaincomponent.domain.Player;
 
 /**
  *
@@ -15,7 +12,6 @@ import org.itson.domaincomponent.domain.Player;
  */
 public class frmLobby extends javax.swing.JFrame {
         private static frmLobby lobbyInstance;
-        Lobby matchClass = new Lobby();
         
     /**
      * Creates new form frmLobby
@@ -112,8 +108,8 @@ public class frmLobby extends javax.swing.JFrame {
     }//GEN-LAST:event_btnBackActionPerformed
 
     private void btnReadyActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnReadyActionPerformed
-        // TODO add your handling code here:
         this.setVisible(false);
+        frmMatch.getInstance().startNewMatch();
         frmMatch.getInstance().setVisible(true);
     }//GEN-LAST:event_btnReadyActionPerformed
 

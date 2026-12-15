@@ -1,112 +1,100 @@
-/*
- * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
- * Click nbfs://nbhost/SystemFileSystem/Templates/Classes/Enum.java to edit this template
- */
 package org.itson.enums;
 
+import java.awt.image.BufferedImage;
+import java.io.InputStream;
+import javax.imageio.ImageIO;
+import javax.swing.ImageIcon;
+
 /**
- *
- * @author TheMM
+ * Rutas de recursos (classpath) y utilidades de carga de imagenes.
  */
 public class ImagesSourcers {
-    
-    //Tiles
-    private static final String SOURCE_IMAGE_TILE_FACE_0 =  "src/main/resources/tiles/Face-Tile-Vaue-0.png";
-    private static final String SOURCE_IMAGE_TILE_FACE_1 =  "src/main/resources/tiles/Face-Tile-Vaue-1.png";
-    private static final String SOURCE_IMAGE_TILE_FACE_2 =  "src/main/resources/tiles/Face-Tile-Vaue-2.png";
-    private static final String SOURCE_IMAGE_TILE_FACE_3 =  "src/main/resources/tiles/Face-Tile-Vaue-3.png";
-    private static final String SOURCE_IMAGE_TILE_FACE_4 =  "src/main/resources/tiles/Face-Tile-Vaue-4.png";
-    private static final String SOURCE_IMAGE_TILE_FACE_5 =  "src/main/resources/tiles/Face-Tile-Vaue-5.png";
-    private static final String SOURCE_IMAGE_TILE_FACE_6 =  "src/main/resources/tiles/Face-Tile-Vaue-6.png";
-    
-    //Board image
-    private static final String SOURCE_IMAGE_BOARD = "src/main/resources/match/Tablero.jpeg";
-    
-    //Pool image
-    private static final String SOURCE_IMAGE_POOL ="src/main/resources/match/pozo.jpg";
-    
-    //Avatars image
-    private static final String SOURCE_IMAGE_AVATAR_El_Gallo =  "src/main/resources/avatars/El_Gallo.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_La_dama =  "src/main/resources/avatars/La_dama.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_La_chalupa =  "src/main/resources/avatars/La_chalupa.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_El_diablito =  "src/main/resources/avatars/El_diablo.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_El_sol =  "src/main/resources/avatars/El_sol.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_El_borracho =  "src/main/resources/avatars/El_borracho.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_El_apache =  "src/main/resources/avatars/El_apache.jpg";
-    private static final String SOURCE_IMAGE_AVATAR_El_Valiente =  "src/main/resources/avatars/El_Valiente.jpg";
-    
-    //Tiles
-    public static String getSOURCE_IMAGE_TILE_FACE_0() {
-        return SOURCE_IMAGE_TILE_FACE_0;
+
+    private static final String TILE_FACE_PREFIX = "/tiles/Face-Tile-Vaue-";
+    private static final String SOURCE_IMAGE_TILE_BACK = "/tiles/Mitad-ficha-atras.png";
+    private static final String SOURCE_IMAGE_BOARD = "/match/Tablero.jpeg";
+    private static final String SOURCE_IMAGE_POOL = "/match/pozo.jpg";
+    private static final String SOURCE_IMAGE_FONDO_MATCH = "/match/Fondo.jpeg";
+    private static final String SOURCE_IMAGE_PAUSA = "/match/Pausa.jpg";
+
+    private static final String AVATAR_EL_GALLO = "/avatars/El_Gallo.jpg";
+    private static final String AVATAR_LA_DAMA = "/avatars/La_dama.jpg";
+    private static final String AVATAR_LA_CHALUPA = "/avatars/La_chalupa.jpg";
+    private static final String AVATAR_EL_DIABLITO = "/avatars/El_diablo.jpg";
+    private static final String AVATAR_EL_SOL = "/avatars/El_sol.jpg";
+    private static final String AVATAR_EL_BORRACHO = "/avatars/El_borracho.jpg";
+    private static final String AVATAR_EL_APACHE = "/avatars/El_apache.jpg";
+    private static final String AVATAR_EL_VALIENTE = "/avatars/El_Valiente.jpg";
+
+    private static final String[] AVATAR_KEYS = {
+        "El_Gallo", "La_dama", "La_chalupa", "El_diablito",
+        "El_sol", "El_borracho", "El_apache", "El_Valiente"
+    };
+
+    public static String getSOURCE_IMAGE_TILE_FACE(int value) {
+        return TILE_FACE_PREFIX + value + ".png";
     }
 
-    public static String getSOURCE_IMAGE_TILE_FACE_1() {
-        return SOURCE_IMAGE_TILE_FACE_1;
+    public static String getSOURCE_IMAGE_TILE_FACE_0() { return getSOURCE_IMAGE_TILE_FACE(0); }
+    public static String getSOURCE_IMAGE_TILE_FACE_1() { return getSOURCE_IMAGE_TILE_FACE(1); }
+    public static String getSOURCE_IMAGE_TILE_FACE_2() { return getSOURCE_IMAGE_TILE_FACE(2); }
+    public static String getSOURCE_IMAGE_TILE_FACE_3() { return getSOURCE_IMAGE_TILE_FACE(3); }
+    public static String getSOURCE_IMAGE_TILE_FACE_4() { return getSOURCE_IMAGE_TILE_FACE(4); }
+    public static String getSOURCE_IMAGE_TILE_FACE_5() { return getSOURCE_IMAGE_TILE_FACE(5); }
+    public static String getSOURCE_IMAGE_TILE_FACE_6() { return getSOURCE_IMAGE_TILE_FACE(6); }
+
+    public static String getSOURCE_IMAGE_TILE_BACK() { return SOURCE_IMAGE_TILE_BACK; }
+    public static String getSOURCE_IMAGE_BOARD() { return SOURCE_IMAGE_BOARD; }
+    public static String getSOURCE_IMAGE_POOL() { return SOURCE_IMAGE_POOL; }
+    public static String getSOURCE_IMAGE_FONDO_MATCH() { return SOURCE_IMAGE_FONDO_MATCH; }
+    public static String getSOURCE_IMAGE_PAUSA() { return SOURCE_IMAGE_PAUSA; }
+
+    public static String getSOURCE_IMAGE_AVATAR_El_Gallo() { return AVATAR_EL_GALLO; }
+    public static String getSOURCE_IMAGE_AVATAR_La_dama() { return AVATAR_LA_DAMA; }
+    public static String getSOURCE_IMAGE_AVATAR_La_chalupa() { return AVATAR_LA_CHALUPA; }
+    public static String getSOURCE_IMAGE_AVATAR_El_diablito() { return AVATAR_EL_DIABLITO; }
+    public static String getSOURCE_IMAGE_AVATAR_El_sol() { return AVATAR_EL_SOL; }
+    public static String getSOURCE_IMAGE_AVATAR_El_borracho() { return AVATAR_EL_BORRACHO; }
+    public static String getSOURCE_IMAGE_AVATAR_El_apache() { return AVATAR_EL_APACHE; }
+    public static String getSOURCE_IMAGE_AVATAR_El_Valiente() { return AVATAR_EL_VALIENTE; }
+
+    public static String[] getAvatarKeys() {
+        return AVATAR_KEYS.clone();
     }
 
-    public static String getSOURCE_IMAGE_TILE_FACE_2() {
-        return SOURCE_IMAGE_TILE_FACE_2;
+    public static String getAvatarResourcePath(String avatarKey) {
+        if (avatarKey == null) {
+            return AVATAR_EL_GALLO;
+        }
+        switch (avatarKey) {
+            case "La_dama": return AVATAR_LA_DAMA;
+            case "La_chalupa": return AVATAR_LA_CHALUPA;
+            case "El_diablito": return AVATAR_EL_DIABLITO;
+            case "El_sol": return AVATAR_EL_SOL;
+            case "El_borracho": return AVATAR_EL_BORRACHO;
+            case "El_apache": return AVATAR_EL_APACHE;
+            case "El_Valiente": return AVATAR_EL_VALIENTE;
+            case "El_Gallo":
+            default: return AVATAR_EL_GALLO;
+        }
     }
 
-    public static String getSOURCE_IMAGE_TILE_FACE_3() {
-        return SOURCE_IMAGE_TILE_FACE_3;
+    public static BufferedImage loadImage(String resourcePath) {
+        if (resourcePath == null) {
+            return null;
+        }
+        try (InputStream in = ImagesSourcers.class.getResourceAsStream(resourcePath)) {
+            if (in == null) {
+                return null;
+            }
+            return ImageIO.read(in);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
-    public static String getSOURCE_IMAGE_TILE_FACE_4() {
-        return SOURCE_IMAGE_TILE_FACE_4;
+    public static ImageIcon loadIcon(String resourcePath) {
+        BufferedImage image = loadImage(resourcePath);
+        return image == null ? null : new ImageIcon(image);
     }
-
-    public static String getSOURCE_IMAGE_TILE_FACE_5() {
-        return SOURCE_IMAGE_TILE_FACE_5;
-    }
-
-    public static String getSOURCE_IMAGE_TILE_FACE_6() {
-        return SOURCE_IMAGE_TILE_FACE_6;
-    }
-    
-     //Board
-    public static String getSOURCE_IMAGE_BOARD() {
-        return SOURCE_IMAGE_BOARD;
-    }
-    
-    //Pool
-    public static String getSOURCE_IMAGE_POOL() {
-        return SOURCE_IMAGE_POOL;
-    }
-    
-    //avatars
-    public static String getSOURCE_IMAGE_AVATAR_El_Gallo() {
-        return SOURCE_IMAGE_AVATAR_El_Gallo;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_La_dama() {
-        return SOURCE_IMAGE_AVATAR_La_dama;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_La_chalupa() {
-        return SOURCE_IMAGE_AVATAR_La_chalupa;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_El_diablito() {
-        return SOURCE_IMAGE_AVATAR_El_diablito;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_El_sol() {
-        return SOURCE_IMAGE_AVATAR_El_sol;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_El_borracho() {
-        return SOURCE_IMAGE_AVATAR_El_borracho;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_El_apache() {
-        return SOURCE_IMAGE_AVATAR_El_apache;
-    }
-
-    public static String getSOURCE_IMAGE_AVATAR_El_Valiente() {
-        return SOURCE_IMAGE_AVATAR_El_Valiente;
-    }
-    
-    
-        
 }
