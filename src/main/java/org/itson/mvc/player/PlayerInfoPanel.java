@@ -1,24 +1,25 @@
 package org.itson.mvc.player;
 
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GradientPaint;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GradientPaint;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
 import java.awt.geom.RoundRectangle2D;
+import java.util.Objects;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
-import org.itson.game.PlayerProfile;
 
 /**
- * Tarjeta compacta de un jugador: avatar, nombre, contador de fichas/puntos e
- * insignia de turno o ganador.
+ * Vista de la tarjeta de un jugador: avatar, nombre, contador de fichas/puntos
+ * e insignia de turno o ganador. Solo muestra el estado de {@link PlayerInfoModel}.
  */
 public class PlayerInfoPanel extends JPanel {
 
@@ -29,38 +30,28 @@ public class PlayerInfoPanel extends JPanel {
     private static final Color TEXT_LIGHT = new Color(224, 228, 238);
     private static final Color BORDER_IDLE = new Color(255, 255, 255, 55);
 
-    private final PlayerProfile profile;
+    private final PlayerInfoModel model;
+    private final HudAvatar avatar;
     private final JLabel nameLabel;
     private final JLabel countLabel;
     private final JLabel badgeLabel;
+    private String renderedAvatarPath;
+    private boolean avatarInitialized;
 
-    private int tileCount;
-    private Integer points;
-    private boolean activeTurn;
-    private boolean winner;
-
-    public PlayerInfoPanel(PlayerProfile profile) {
-        this.profile = profile;
+    public PlayerInfoPanel(PlayerInfoModel model) {
+        this.model = Objects.requireNonNull(model, "model no puede ser null");
         setPreferredSize(new Dimension(204, 96));
         setMinimumSize(new Dimension(180, 90));
         setOpaque(false);
         setLayout(new BorderLayout(8, 0));
         setBorder(BorderFactory.createEmptyBorder(12, 10, 10, 10));
 
-        String displayName = profile == null || profile.getName() == null || profile.getName().isBlank()
-                ? "Jugador" : profile.getName();
-
-        HudAvatar avatar = new HudAvatar(60, 14);
-        avatar.setFallbackText(displayName);
-        if (profile != null) {
-            avatar.setResourcePath(profile.getAvatarResourcePath());
-        }
+        avatar = new HudAvatar(60, 14);
         add(avatar, BorderLayout.WEST);
 
-        nameLabel = new JLabel(displayName);
+        nameLabel = new JLabel();
         nameLabel.setForeground(Color.WHITE);
         nameLabel.setFont(new Font("SansSerif", Font.BOLD, 14));
-        nameLabel.setToolTipText(displayName);
 
         countLabel = new JLabel();
         countLabel.setForeground(TEXT_LIGHT);
@@ -77,63 +68,46 @@ public class PlayerInfoPanel extends JPanel {
         texts.add(badgeLabel);
         add(texts, BorderLayout.CENTER);
 
-        updateCountLabel();
-        updateBadge();
+        refresh();
     }
 
-    public PlayerProfile getProfile() {
-        return profile;
+    public PlayerInfoModel getModel() {
+        return model;
     }
 
-    /** Guarda el ultimo conteo de fichas y lo muestra si no hay puntos activos. */
-    public void setTileCount(int count) {
-        this.tileCount = Math.max(0, count);
-        updateCountLabel();
-        repaint();
-    }
+    /** Sincroniza textos, avatar e insignia con el modelo. */
+    public void refresh() {
+        String displayName = model.getDisplayName();
+        nameLabel.setText(displayName);
+        nameLabel.setToolTipText(displayName);
+        avatar.setFallbackText(displayName);
+        String path = model.getAvatarResourcePath();
+        if (!avatarInitialized || !Objects.equals(renderedAvatarPath, path)) {
+            avatar.setResourcePath(path);
+            renderedAvatarPath = path;
+            avatarInitialized = true;
+        }
 
-    /** Activa/desactiva el estado de turno (borde dorado + insignia TURNO). */
-    public void setActiveTurn(boolean active) {
-        this.activeTurn = active;
-        updateBadge();
-        repaint();
-    }
-
-    /** Muestra "Puntos: N" si points != null; si es null vuelve a "Fichas: N". */
-    public void setPoints(Integer points) {
-        this.points = points;
-        updateCountLabel();
-        repaint();
-    }
-
-    /** Muestra la insignia GANADOR y un borde destacado. */
-    public void setWinner(boolean winner) {
-        this.winner = winner;
-        updateBadge();
-        repaint();
-    }
-
-    private void updateCountLabel() {
+        Integer points = model.getPoints();
         if (points == null) {
-            countLabel.setText("Fichas: " + tileCount);
+            countLabel.setText("Fichas: " + model.getTileCount());
             countLabel.setForeground(TEXT_LIGHT);
         } else {
             countLabel.setText("Puntos: " + points);
             countLabel.setForeground(GOLD_LIGHT);
         }
-    }
 
-    private void updateBadge() {
-        if (winner) {
+        if (model.isWinner()) {
             badgeLabel.setText("GANADOR");
             badgeLabel.setForeground(GREEN);
-        } else if (activeTurn) {
+        } else if (model.isActiveTurn()) {
             badgeLabel.setText("TURNO");
             badgeLabel.setForeground(GOLD);
         } else {
             badgeLabel.setText(" ");
             badgeLabel.setForeground(TEXT_LIGHT);
         }
+        repaint();
     }
 
     @Override
@@ -152,6 +126,8 @@ public class PlayerInfoPanel extends JPanel {
                 new Color(12, 14, 22, 218)));
         g2.fill(card);
 
+        boolean activeTurn = model.isActiveTurn();
+        boolean winner = model.isWinner();
         if (activeTurn || winner) {
             g2.setColor(winner ? new Color(105, 240, 174, 40) : new Color(255, 193, 7, 38));
             g2.fill(new RoundRectangle2D.Float(4.5f, 4.5f, w - 9f, h - 9f, CARD_ARC - 4, CARD_ARC - 4));
@@ -160,7 +136,7 @@ public class PlayerInfoPanel extends JPanel {
         Color borderColor = winner ? GREEN : (activeTurn ? GOLD : BORDER_IDLE);
         float strokeWidth = (winner || activeTurn) ? 2.6f : 1f;
         g2.setColor(borderColor);
-        g2.setStroke(new java.awt.BasicStroke(strokeWidth));
+        g2.setStroke(new BasicStroke(strokeWidth));
         g2.draw(card);
         g2.dispose();
     }
