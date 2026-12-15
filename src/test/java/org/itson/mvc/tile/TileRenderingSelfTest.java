@@ -17,7 +17,8 @@ import org.itson.domaincomponent.domain.Tile;
 import org.itson.domaincomponent.enums.Side;
 
 /**
- * Prueba automatica sin JUnit del render de fichas y de TileView.
+ * Prueba automatica sin JUnit del render de fichas y del modulo MVC de fichas
+ * (TileModel, TileView, TileController, TileComponent y TileRenderer).
  * Ejecutar con: java -Djava.awt.headless=true -cp ... org.itson.mvc.tile.TileRenderingSelfTest
  */
 public class TileRenderingSelfTest {
@@ -92,6 +93,18 @@ public class TileRenderingSelfTest {
         check(colors >= 12, label + ": imagen poco variada (" + colors + " colores)");
     }
 
+    private static BufferedImage paintView(TileView view, int w, int h) {
+        view.setSize(w, h);
+        BufferedImage painted = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D pg = painted.createGraphics();
+        try {
+            view.paint(pg);
+        } finally {
+            pg.dispose();
+        }
+        return painted;
+    }
+
     public static void main(String[] args) throws Exception {
         System.setProperty("java.awt.headless", "true");
         try {
@@ -99,7 +112,9 @@ public class TileRenderingSelfTest {
             testRenderFaceDownAndStates();
             testRendererRobustness();
             testGraphicsStatePreserved();
-            testTileView();
+            testTileModel();
+            testTileViewAndController();
+            testTileComponent();
         } catch (Throwable t) {
             System.err.println("FALLO: " + t.getMessage());
             t.printStackTrace(System.err);
@@ -127,7 +142,6 @@ public class TileRenderingSelfTest {
                 check(samePixels(v, fromTile), "paintTile(Tile) debe coincidir con paintTile(valores) para " + a + "|" + b);
             }
         }
-        // Tamano minimo y grande
         for (int[] s : sizes) {
             BufferedImage img = render(5, 2, s[0], s[1], s[1] > s[0], false, false, false);
             assertValidTileImage(img, "tamano " + s[0] + "x" + s[1]);
@@ -135,7 +149,6 @@ public class TileRenderingSelfTest {
         BufferedImage big = render(4, 3, 180, 300, true, false, false, false);
         assertValidTileImage(big, "grande 180x300");
 
-        // Los pips deben diferenciar valores y la orientacion debe importar.
         BufferedImage blank = render(0, 0, 92, 92, true, false, false, false);
         BufferedImage six = render(6, 6, 92, 92, true, false, false, false);
         check(!samePixels(blank, six), "0|0 y 6|6 deben verse distintos");
@@ -224,132 +237,241 @@ public class TileRenderingSelfTest {
         check(true, "Graphics2D original intacto tras paintTile");
     }
 
-    private static void testTileView() throws Exception {
+    private static void testTileModel() {
+        Tile tile = makeTile(11, 2, 5);
+        TileModel model = new TileModel(tile);
+        check(model.getTile() == tile, "TileModel.getTile");
+        check(model.getFirstValue() == 2, "TileModel.getFirstValue");
+        check(model.getSecondValue() == 5, "TileModel.getSecondValue");
+        check(!model.isFaceDown(), "TileModel por defecto boca arriba");
+        check(!model.isSelected(), "TileModel por defecto no seleccionada");
+        check(!model.isPlayable(), "TileModel por defecto no jugable");
+        check(model.isVertical(), "TileModel por defecto vertical");
+        model.setFaceDown(true);
+        check(model.isFaceDown(), "TileModel.setFaceDown");
+        model.setFaceDown(false);
+        check(!model.isFaceDown(), "TileModel.setFaceDown(false)");
+        model.setSelected(true);
+        check(model.isSelected(), "TileModel.setSelected");
+        model.setSelected(false);
+        check(!model.isSelected(), "TileModel.setSelected(false)");
+        model.setPlayable(true);
+        check(model.isPlayable(), "TileModel.setPlayable");
+        model.setPlayable(false);
+        check(!model.isPlayable(), "TileModel.setPlayable(false)");
+        model.setVertical(false);
+        check(!model.isVertical(), "TileModel.setVertical(false)");
+        model.setVertical(true);
+        check(model.isVertical(), "TileModel.setVertical(true)");
+
+        TileModel empty = new TileModel(null);
+        check(empty.getTile() == null, "TileModel admite ficha null");
+        check(empty.getFirstValue() == 0 && empty.getSecondValue() == 0,
+                "TileModel con ficha null devuelve 0 en valores");
+    }
+
+    private static void testTileViewAndController() throws Exception {
         AtomicReference<Throwable> error = new AtomicReference<>();
         SwingUtilities.invokeAndWait(() -> {
             try {
                 Tile tile = makeTile(7, 2, 5);
-                TileView view = new TileView(tile);
-                check(view.getTile() == tile, "getTile debe devolver la ficha");
-                check(!view.isFaceDown(), "por defecto boca arriba");
-                check(!view.isSelected(), "por defecto no seleccionada");
-                check(!view.isPlayable(), "por defecto no jugable");
-                check(view.isVertical(), "por defecto vertical");
+                TileModel model = new TileModel(tile);
+                TileView view = new TileView(model);
+
+                // La vista por si sola no registra listeners de raton.
+                check(view.getMouseListeners().length == 0, "TileView no debe registrar listeners de raton");
+                check(view.getModel() == model, "TileView.getModel");
                 check(!view.isOpaque(), "TileView debe ser no opaca");
                 Dimension prefV = view.getPreferredSize();
                 check(prefV.width == 56 && prefV.height == 92,
                         "preferido vertical debe ser 56x92, fue " + prefV.width + "x" + prefV.height);
 
-                view.setVertical(false);
+                model.setVertical(false);
                 Dimension prefH = view.getPreferredSize();
-                check(!view.isVertical(), "setVertical(false)");
                 check(prefH.width == 92 && prefH.height == 56,
                         "preferido horizontal debe ser 92x56, fue " + prefH.width + "x" + prefH.height);
-                view.setVertical(true);
-                check(view.isVertical(), "setVertical(true)");
+                model.setVertical(true);
                 check(view.getPreferredSize().width == 56 && view.getPreferredSize().height == 92,
                         "preferido vuelve a 56x92");
 
-                view.setSelected(true);
-                check(view.isSelected(), "setSelected(true)");
-                view.setSelected(false);
-                check(!view.isSelected(), "setSelected(false)");
-                view.setPlayable(true);
-                check(view.isPlayable(), "setPlayable(true)");
-                view.setPlayable(false);
-                check(!view.isPlayable(), "setPlayable(false)");
-
-                // Pintado real del JPanel en un BufferedImage.
-                view.setSelected(true);
-                view.setPlayable(true);
-                view.setSize(view.getPreferredSize());
-                BufferedImage painted = new BufferedImage(56, 92, BufferedImage.TYPE_INT_ARGB);
-                Graphics2D pg = painted.createGraphics();
-                try {
-                    view.paint(pg);
-                } finally {
-                    pg.dispose();
-                }
+                // Pintado real de la vista en un BufferedImage.
+                model.setSelected(true);
+                model.setPlayable(true);
+                BufferedImage painted = paintView(view, 56, 92);
                 assertValidTileImage(painted, "TileView pintada");
                 check(samePixels(painted, render(2, 5, 56, 92, true, false, true, true)),
-                        "TileView debe pintar con TileRenderer usando su estado");
+                        "TileView debe pintar con TileRenderer usando el estado del modelo");
                 check(!samePixels(painted, render(2, 5, 56, 92, true, false, false, false)),
                         "TileView selected/playable debe diferir de la ficha normal");
+                model.setSelected(false);
+                model.setPlayable(false);
+                model.setFaceDown(true);
+                BufferedImage paintedBack = paintView(view, 56, 92);
+                assertValidTileImage(paintedBack, "TileView boca abajo");
+                check(samePixels(paintedBack, render(2, 5, 56, 92, true, true, false, false)),
+                        "TileView boca abajo debe coincidir con el dorso del renderer");
+                model.setFaceDown(false);
+                model.setVertical(false);
+                BufferedImage paintedH = paintView(view, 92, 56);
+                assertValidTileImage(paintedH, "TileView horizontal");
+                check(samePixels(paintedH, render(2, 5, 92, 56, false, false, false, false)),
+                        "TileView horizontal debe coincidir con el renderer");
+                view.refresh();
+                check(true, "TileView.refresh no lanza excepciones");
 
-                // Cursor y clic con listener.
-                TileView clickable = new TileView(tile);
-                check(clickable.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                // Controlador: se registra en la vista, gestiona cursor y clic.
+                TileController controller = new TileController(model, view);
+                check(view.getMouseListeners().length == 1 && view.getMouseListeners()[0] == controller,
+                        "TileController debe registrarse como MouseListener de la vista");
+                check(!controller.equals(null), "controlador creado");
+                check(view.getCursor().getType() == Cursor.DEFAULT_CURSOR,
                         "sin listener el cursor es por defecto");
+
                 AtomicInteger clicks = new AtomicInteger();
                 AtomicReference<Tile> received = new AtomicReference<>();
-                clickable.setOnClickListener(t -> {
+                controller.setOnClickListener(t -> {
                     clicks.incrementAndGet();
                     received.set(t);
                 });
-                check(clickable.getCursor().getType() == Cursor.HAND_CURSOR,
+                check(view.getCursor().getType() == Cursor.HAND_CURSOR,
                         "con listener el cursor es mano");
-                dispatchClick(clickable, MouseEvent.BUTTON1);
+                dispatchClick(view, MouseEvent.BUTTON1);
                 check(clicks.get() == 1 && received.get() == tile,
                         "clic izquierdo debe disparar listener con la ficha");
-                dispatchClick(clickable, MouseEvent.BUTTON3);
+                dispatchClick(view, MouseEvent.BUTTON3);
                 check(clicks.get() == 1, "clic derecho no debe disparar listener");
 
-                clickable.setFaceDown(true);
-                check(clickable.isFaceDown(), "setFaceDown(true)");
-                check(clickable.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                model.setFaceDown(true);
+                controller.refreshCursor();
+                check(view.getCursor().getType() == Cursor.DEFAULT_CURSOR,
                         "boca abajo el cursor es por defecto");
-                dispatchClick(clickable, MouseEvent.BUTTON1);
+                dispatchClick(view, MouseEvent.BUTTON1);
                 check(clicks.get() == 1, "boca abajo no debe disparar listener");
-                clickable.setFaceDown(false);
-                check(!clickable.isFaceDown(), "setFaceDown(false)");
-                check(clickable.getCursor().getType() == Cursor.HAND_CURSOR,
+                model.setFaceDown(false);
+                controller.refreshCursor();
+                check(view.getCursor().getType() == Cursor.HAND_CURSOR,
                         "al volver boca arriba el cursor es mano");
-                dispatchClick(clickable, MouseEvent.BUTTON1);
+                dispatchClick(view, MouseEvent.BUTTON1);
                 check(clicks.get() == 2, "boca arriba vuelve a disparar listener");
 
-                clickable.setOnClickListener(null);
-                check(clickable.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                controller.setOnClickListener(null);
+                check(view.getCursor().getType() == Cursor.DEFAULT_CURSOR,
                         "sin listener vuelve el cursor por defecto");
-                dispatchClick(clickable, MouseEvent.BUTTON1);
+                dispatchClick(view, MouseEvent.BUTTON1);
                 check(clicks.get() == 2, "sin listener no debe disparar nada");
 
-                TileView faceDownView = new TileView(tile, true);
-                check(faceDownView.isFaceDown(), "constructor TileView(tile, true)");
-                AtomicInteger hiddenClicks = new AtomicInteger();
-                faceDownView.setOnClickListener(t -> hiddenClicks.incrementAndGet());
-                check(faceDownView.getCursor().getType() == Cursor.DEFAULT_CURSOR,
-                        "TileView(tile, true) con listener mantiene cursor por defecto");
-                dispatchClick(faceDownView, MouseEvent.BUTTON1);
-                check(hiddenClicks.get() == 0, "TileView boca abajo no dispara listener");
-
-                faceDownView.refresh();
-                faceDownView.setSize(56, 92);
-                BufferedImage backImg = new BufferedImage(56, 92, BufferedImage.TYPE_INT_ARGB);
-                Graphics2D bg = backImg.createGraphics();
-                try {
-                    faceDownView.paint(bg);
-                } finally {
-                    bg.dispose();
-                }
-                assertValidTileImage(backImg, "TileView boca abajo");
-
-                // TileView con tile null no debe romper al pintar.
-                TileView nullView = new TileView(null);
-                nullView.setSize(56, 92);
-                BufferedImage nullImg = new BufferedImage(56, 92, BufferedImage.TYPE_INT_ARGB);
-                Graphics2D ng = nullImg.createGraphics();
-                try {
-                    nullView.paint(ng);
-                } finally {
-                    ng.dispose();
-                }
-                check(nullView.getTile() == null, "TileView admite ficha null");
+                // Vista con modelo null: no rompe al pintar ni al pedir tamano.
+                TileView nullView = new TileView((TileModel) null);
+                check(nullView.getModel() == null, "TileView admite modelo null");
+                check(nullView.getPreferredSize().width == 56 && nullView.getPreferredSize().height == 92,
+                        "TileView con modelo null usa tamano vertical por defecto");
+                BufferedImage nullImg = paintView(nullView, 56, 92);
+                check(nonTransparentPixels(nullImg) == 0, "TileView sin modelo no pinta nada");
             } catch (Throwable t) {
                 error.set(t);
             }
         });
         if (error.get() != null) {
-            throw new AssertionError("Fallo en pruebas de TileView: " + error.get().getMessage(), error.get());
+            throw new AssertionError("Fallo en pruebas de TileView/TileController: " + error.get().getMessage(), error.get());
+        }
+    }
+
+    private static void testTileComponent() throws Exception {
+        AtomicReference<Throwable> error = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> {
+            try {
+                Tile tile = makeTile(14, 6, 1);
+                TileComponent component = new TileComponent(tile);
+                check(component.getTile() == tile, "TileComponent.getTile");
+                check(component.getTileModel() != null, "TileComponent.getTileModel");
+                check(component.getTileView() != null, "TileComponent.getTileView");
+                check(component.getTileController() != null, "TileComponent.getTileController");
+                check(component.getTileView().getModel() == component.getTileModel(),
+                        "la vista del componente usa su modelo");
+                check(component.getTileModel().getTile() == tile,
+                        "el modelo del componente usa la ficha");
+
+                TileView view = component.getTileView();
+                TileModel model = component.getTileModel();
+                TileController controller = component.getTileController();
+                check(view.getMouseListeners().length == 1 && view.getMouseListeners()[0] == controller,
+                        "el controlador del componente esta registrado en la vista");
+                check(view.getPreferredSize().width == 56 && view.getPreferredSize().height == 92,
+                        "TileComponent inicia vertical 56x92");
+
+                check(!component.isSelected(), "TileComponent inicia no seleccionada");
+                component.setSelected(true);
+                check(component.isSelected() && model.isSelected(), "TileComponent.setSelected(true)");
+                component.setSelected(false);
+                check(!component.isSelected() && !model.isSelected(), "TileComponent.setSelected(false)");
+
+                // Cambios de estado reflejados en el modelo y en el pintado.
+                component.setPlayable(true);
+                check(model.isPlayable(), "TileComponent.setPlayable refleja en el modelo");
+                assertValidTileImage(paintView(view, 56, 92), "TileComponent playable");
+                check(samePixels(paintView(view, 56, 92), render(6, 1, 56, 92, true, false, false, true)),
+                        "TileComponent.setPlayable refresca la vista");
+                component.setPlayable(false);
+
+                component.setVertical(false);
+                check(!model.isVertical(), "TileComponent.setVertical refleja en el modelo");
+                check(view.getPreferredSize().width == 92 && view.getPreferredSize().height == 56,
+                        "TileComponent.setVertical(false) cambia el preferido a 92x56");
+                assertValidTileImage(paintView(view, 92, 56), "TileComponent horizontal");
+                component.setVertical(true);
+
+                component.setFaceDown(true);
+                check(model.isFaceDown(), "TileComponent.setFaceDown refleja en el modelo");
+                assertValidTileImage(paintView(view, 56, 92), "TileComponent boca abajo");
+                check(samePixels(paintView(view, 56, 92), render(6, 1, 56, 92, true, true, false, false)),
+                        "TileComponent.setFaceDown refresca la vista");
+
+                // Clic a traves del controlador del componente.
+                AtomicInteger clicks = new AtomicInteger();
+                AtomicReference<Tile> received = new AtomicReference<>();
+                component.setOnClickListener(t -> {
+                    clicks.incrementAndGet();
+                    received.set(t);
+                });
+                check(view.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                        "boca abajo el cursor sigue siendo por defecto");
+                dispatchClick(view, MouseEvent.BUTTON1);
+                check(clicks.get() == 0, "boca abajo el componente no notifica clics");
+                dispatchClick(view, MouseEvent.BUTTON3);
+                check(clicks.get() == 0, "clic derecho no notifica");
+
+                component.setFaceDown(false);
+                check(!model.isFaceDown(), "TileComponent.setFaceDown(false)");
+                check(view.getCursor().getType() == Cursor.HAND_CURSOR,
+                        "boca arriba con listener el cursor es mano");
+                dispatchClick(view, MouseEvent.BUTTON1);
+                check(clicks.get() == 1 && received.get() == tile,
+                        "clic izquierdo a traves de TileComponent notifica la ficha");
+                dispatchClick(view, MouseEvent.BUTTON3);
+                check(clicks.get() == 1, "clic derecho a traves de TileComponent no notifica");
+
+                component.refresh();
+                check(view.getCursor().getType() == Cursor.HAND_CURSOR,
+                        "refresh mantiene el cursor correcto");
+                component.setOnClickListener(null);
+                check(view.getCursor().getType() == Cursor.DEFAULT_CURSOR,
+                        "quitar listener por la fachada devuelve el cursor por defecto");
+                dispatchClick(view, MouseEvent.BUTTON1);
+                check(clicks.get() == 1, "sin listener el componente no notifica");
+
+                TileComponent nullComponent = new TileComponent(null);
+                check(nullComponent.getTile() == null, "TileComponent admite ficha null");
+                nullComponent.setOnClickListener(t -> {
+                    throw new AssertionError("no deberia dispararse sin clic");
+                });
+                check(nonTransparentPixels(paintView(nullComponent.getTileView(), 56, 92)) == 0,
+                        "TileComponent sin ficha no pinta nada y no lanza excepciones");
+            } catch (Throwable t) {
+                error.set(t);
+            }
+        });
+        if (error.get() != null) {
+            throw new AssertionError("Fallo en pruebas de TileComponent: " + error.get().getMessage(), error.get());
         }
     }
 
