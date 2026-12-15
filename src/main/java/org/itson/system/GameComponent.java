@@ -4,6 +4,7 @@
 
 package org.itson.system;
 
+import javax.swing.SwingUtilities;
 import org.itson.screens.frmAvatarSelection;
 
 /**
@@ -13,8 +14,6 @@ import org.itson.screens.frmAvatarSelection;
 public class GameComponent {
 
     public static void main(String[] args) {
-     
-        new frmAvatarSelection().setVisible(true);
-        
+        SwingUtilities.invokeLater(() -> frmAvatarSelection.getInstance().setVisible(true));
     }
 }
